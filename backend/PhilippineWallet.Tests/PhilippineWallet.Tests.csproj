@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PhilippineWallet.Api\PhilippineWallet.Api.csproj" />
+    <ProjectReference Include="..\PhilippineWallet.Application\PhilippineWallet.Application.csproj" />
+    <ProjectReference Include="..\PhilippineWallet.Domain\PhilippineWallet.Domain.csproj" />
+    <ProjectReference Include="..\PhilippineWallet.Infrastructure\PhilippineWallet.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

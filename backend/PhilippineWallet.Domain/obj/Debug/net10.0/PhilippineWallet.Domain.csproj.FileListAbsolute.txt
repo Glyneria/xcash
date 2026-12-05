@@ -1,0 +1,11 @@
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\bin\Debug\net10.0\PhilippineWallet.Domain.deps.json
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\bin\Debug\net10.0\PhilippineWallet.Domain.dll
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\bin\Debug\net10.0\PhilippineWallet.Domain.pdb
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\PhilippineWallet.Domain.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\PhilippineWallet.Domain.AssemblyInfoInputs.cache
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\PhilippineWallet.Domain.AssemblyInfo.cs
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\PhilippineWallet.Domain.csproj.CoreCompileInputs.cache
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\PhilippineWallet.Domain.dll
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\refint\PhilippineWallet.Domain.dll
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\PhilippineWallet.Domain.pdb
+C:\Users\LENOVO T14\Documents\Projects\xcash\backend\PhilippineWallet.Domain\obj\Debug\net10.0\ref\PhilippineWallet.Domain.dll
