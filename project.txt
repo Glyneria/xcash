@@ -1,0 +1,2223 @@
+# 1. TECHNOLOGY STACK AND NON-NEGOTIABLE CONSTRAINTS
+
+## Frontend
+
+Use:
+- React.
+- TypeScript.
+- CSS3.
+- HTML5.
+- Vite as the frontend build tool.
+- React Router for navigation.
+- Fetch API or a lightweight HTTP client for API communication.
+
+Use component-based architecture with reusable components, typed API contracts, and a centralized application state where needed.
+
+The frontend must communicate exclusively with the ASP.NET Core backend for sensitive financial operations.
+
+The frontend must NEVER:
+- Calculate authoritative wallet balances.
+- Determine whether a transfer is approved.
+- Modify ledger balances.
+- Calculate trusted transaction fees.
+- Validate account limits as the sole enforcement mechanism.
+- Store financial credentials in browser local storage.
+- Store authentication tokens in localStorage or sessionStorage.
+- Trust recipient or transaction information supplied by the browser without backend verification.
+
+Use a same-origin deployment with an ASP.NET Core Backend-for-Frontend (BFF) authentication approach where possible. Use secure HttpOnly cookies, CSRF protection, and server-managed authentication sessions.
+
+## Backend
+
+Use exclusively:
+- C#.
+- ASP.NET Core Web API.
+- .NET 10 LTS.
+- ASP.NET Core Identity.
+- Entity Framework Core.
+- Microsoft SQL Server.
+- Azure SQL Database for cloud deployment.
+- ASP.NET Core authorization.
+- ASP.NET Core rate limiting.
+- ASP.NET Core BackgroundService.
+- ASP.NET Core SignalR.
+- Microsoft.Extensions.DependencyInjection.
+- Microsoft.Extensions.Logging.
+- Microsoft.Extensions.Options.
+- Microsoft.AspNetCore.OpenApi.
+
+Do not use Node.js, Python, Java, PHP, or another language to implement backend business logic or financial processing.
+
+Node.js may be used exclusively as frontend development/build tooling.
+
+Do not use MongoDB, PostgreSQL, MySQL, Firebase, Supabase, or other database engines.
+
+## Cloud infrastructure
+
+Prefer Microsoft Azure:
+
+| Layer | Technology |
+|---|---|
+| Web/API hosting | Azure App Service |
+| Optional container hosting | Azure Container Apps / Azure Kubernetes Service |
+| Database | Azure SQL |
+| Message processing | Azure Service Bus |
+| Encryption keys | Azure Key Vault |
+| High-security key custody | Azure Managed HSM |
+| File storage | Azure Blob Storage |
+| Traffic management | Azure Front Door |
+| Web application firewall | Azure WAF |
+| Application monitoring | Application Insights |
+| Infrastructure monitoring | Azure Monitor |
+| Security posture | Microsoft Defender for Cloud |
+| Staff authentication | Microsoft Entra ID |
+| CI/CD | Azure DevOps |
+| Infrastructure as code | Azure Bicep |
+
+Prefer managed identity over stored credentials.
+
+Do not introduce additional databases, message brokers, caches, or backend frameworks without documented justification and approval.
+
+---
+
+# 2. FINANCIAL SCOPE AND BUSINESS RULES
+
+## Currency
+
+The platform supports exactly one currency:
+
+- Currency code: PHP.
+- Currency name: Philippine Peso.
+- Currency symbol: ₱.
+- Minor unit: Centavo.
+- Decimal places: 2.
+
+Example:
+
+₱1,250.00
+
+All financial operations must use PHP.
+
+Explicitly exclude:
+- Cryptocurrency.
+- Bitcoin.
+- Ethereum.
+- Stablecoins.
+- Blockchain transactions.
+- Token swaps.
+- Foreign exchange.
+- Cryptocurrency deposits and withdrawals.
+- Trading.
+- Investment accounts.
+- Derivatives.
+- Leverage.
+- Staking.
+- Cross-border remittance unless separately approved and licensed.
+
+This is a centralized fiat wallet with a conventional financial ledger.
+
+Do not create cryptocurrency-related database tables, APIs, or interfaces.
+
+## Monetary representation
+
+Use integer centavos internally, represented by C# `long` and SQL Server `BIGINT`, to eliminate floating-point precision problems.
+
+For example:
+
+₱1,250.75 = 125075 centavos.
+
+API monetary values must be transmitted as decimal strings, not JavaScript floating-point numbers.
+
+Example:
+
+`"amount": "1250.75"`
+
+Use a dedicated `Money` value object in C#.
+
+All financial calculations must be deterministic and use defined rounding rules.
+
+## Financial integrity
+
+The platform must implement a proper double-entry accounting system.
+
+Never use a simple mutable `Balance` field as the authoritative source of truth.
+
+Every posted financial transaction must produce balanced debit and credit entries.
+
+Example:
+
+A user sends ₱500 to another platform user.
+
+| Ledger account | Debit | Credit |
+|---|---:|---:|
+| Sender wallet liability | ₱500 | ₱0 |
+| Recipient wallet liability | ₱0 | ₱500 |
+| Total | ₱500 | ₱500 |
+
+The total debits must always equal total credits within every posted journal entry.
+
+### Ledger requirements
+
+- Every wallet must map to the appropriate internal ledger accounts.
+- Financial journal entries must be immutable once posted.
+- Never physically delete posted transactions.
+- Never directly edit posted journal entries.
+- Corrections must use compensating or reversal entries.
+- Each transaction must have a unique internal identifier.
+- Every transaction must reference its originating request and related journal.
+- Every journal must balance before being posted.
+- Wallet balances must be derived from the ledger or a verified ledger projection.
+- Any cached or projected balance must be reconciled against the authoritative ledger.
+- No wallet may have a negative available balance unless an explicitly authorized financial product is later implemented. The initial product must not support overdrafts.
+
+Implement transaction holds and reservations separately from posted ledger balances.
+
+### Available balance
+
+Calculate available balance as:
+
+`Available Balance = Posted Wallet Balance - Active Holds`
+
+Pending deposits, pending withdrawals, and reserved funds must be represented separately.
+
+Do not display pending funds as available funds.
+
+### Transaction atomicity
+
+A wallet-to-wallet transfer must be processed atomically.
+
+The following operations must either all succeed or all fail:
+
+1. Validate the sender.
+2. Validate the recipient.
+3. Validate the transaction amount.
+4. Validate the available balance.
+5. Check transaction limits.
+6. Apply applicable risk controls.
+7. Create the transaction record.
+8. Create balanced journal entries.
+9. Update balance projections if applicable.
+10. Record the audit event.
+11. Insert the appropriate outbox event.
+
+Use appropriate SQL transaction isolation, locking, and optimistic concurrency controls.
+
+Use unique constraints and idempotency keys to prevent duplicate financial operations.
+
+---
+
+# 3. CUSTOMER-FACING FUNCTIONALITY
+
+Build the following customer modules.
+
+## 3.1 Registration and onboarding
+
+Users can register using:
+- Philippine mobile number.
+- Email address.
+- Password.
+
+Registration flow:
+
+1. Open registration.
+2. Enter personal details.
+3. Enter mobile number.
+4. Enter email address.
+5. Create password.
+6. Verify mobile number.
+7. Verify email.
+8. Accept Terms and Conditions.
+9. Accept Privacy Policy.
+10. Proceed to identity verification.
+11. Receive account status.
+
+Required customer information should be limited to what is necessary for onboarding and applicable compliance requirements.
+
+Use configurable account statuses:
+
+- PendingVerification.
+- PendingKYC.
+- Basic.
+- FullyVerified.
+- Restricted.
+- Suspended.
+- Closed.
+
+Do not assume that providing an email or mobile OTP alone establishes identity.
+
+## 3.2 Identity verification (KYC)
+
+Create a full KYC module.
+
+Collect the information required by the approved compliance policy.
+
+Possible fields:
+- Legal first name.
+- Middle name.
+- Last name.
+- Date of birth.
+- Residential address.
+- Nationality.
+- Occupation.
+- Source of funds, where required.
+- Identification document type.
+- Identification document number.
+- Document images.
+- Selfie or liveness verification through an authorized provider.
+
+Support an approved identity verification integration through an abstraction layer.
+
+Do not invent a working connection to the Philippine government or an identity verification provider.
+
+Use mock verification in development.
+
+KYC statuses:
+
+- NotStarted.
+- Submitted.
+- UnderReview.
+- AdditionalInformationRequired.
+- Approved.
+- Rejected.
+- Expired.
+
+Implement:
+- Manual review.
+- Automatic verification where supported.
+- Document expiration.
+- Reverification.
+- Risk-based due diligence.
+- Sanctions and politically exposed person screening through approved providers.
+- KYC review history.
+
+Store identity documents in private Azure Blob Storage with restricted access, appropriate encryption, retention rules, and access auditing.
+
+Do not make identity documents publicly accessible through predictable URLs.
+
+## 3.3 Home dashboard
+
+The customer dashboard should display:
+
+- Available balance.
+- Total wallet balance.
+- Pending balance.
+- Recent transactions.
+- Account status.
+- Daily transaction limit.
+- Monthly transaction limit.
+- Account security status.
+- Notifications.
+
+Quick actions:
+
+- Send Money.
+- Receive Money.
+- Cash In.
+- Cash Out.
+- Scan QR.
+- Pay Bills.
+- Transaction History.
+- View Account Details.
+
+Allow users to hide or show their balance.
+
+Provide clear financial summaries.
+
+Do not make the dashboard resemble a cryptocurrency trading terminal.
+
+## 3.4 Send Money
+
+Allow internal PHP wallet transfers.
+
+Supported recipient lookup:
+- Mobile number.
+- Username.
+- Wallet ID.
+- QR code.
+
+Flow:
+
+1. Select Send Money.
+2. Enter recipient information.
+3. Resolve recipient on the backend.
+4. Display recipient details according to privacy policy.
+5. Enter transfer amount.
+6. Request a transfer quote.
+7. Display applicable fee.
+8. Display the total amount to be deducted.
+9. Display recipient and amount in a confirmation screen.
+10. Require additional authentication when risk policy demands it.
+11. Submit transfer.
+12. Receive a transaction reference.
+13. Display the actual transaction status.
+14. Generate receipt.
+15. Notify both parties after the relevant transaction state is reached.
+
+Prevent:
+- Duplicate transfers.
+- Wrong recipient transfers.
+- Double spending.
+- Negative balances.
+- Unauthorized transfers.
+- Manipulation of amounts.
+- Transfers exceeding account limits.
+- Self-transfer where prohibited by policy.
+
+Do not let the frontend determine transfer success.
+
+## 3.5 Receive Money
+
+Users should be able to:
+
+- View wallet ID.
+- Display personal receiving QR code.
+- Share receiving information.
+- Receive internal transfers.
+- View incoming payment requests.
+- View transaction receipts.
+
+Payment requests must not create money.
+
+Only a successfully processed transfer can credit a wallet.
+
+## 3.6 Cash In
+
+Support a modular cash-in architecture.
+
+Potential channels:
+- Bank transfers.
+- Authorized bank/payment partners.
+- Accredited cash-in partners.
+- Other approved collection providers.
+
+Implement a provider adapter architecture.
+
+Each integration must have its own:
+- Configuration.
+- Authentication mechanism.
+- Request and response models.
+- Signature validation.
+- Transaction reference handling.
+- Reconciliation logic.
+- Failure handling.
+- Timeout handling.
+
+Do not invent direct banking integrations.
+
+Use provider sandbox environments during development.
+
+Important: A deposit or cash-in must not be credited as completed until the provider confirms the actual payment according to the agreed settlement protocol.
+
+Support:
+- Pending.
+- Processing.
+- Completed.
+- Failed.
+- Expired.
+- UnderReview.
+
+## 3.7 Cash Out
+
+Users should be able to withdraw to eligible bank accounts or authorized payout channels.
+
+Functions:
+- Link a bank account through an approved secure process.
+- View linked bank accounts.
+- Select a withdrawal destination.
+- Enter the amount.
+- Review applicable fees.
+- Confirm withdrawal.
+- Monitor withdrawal status.
+- Receive notification.
+- View withdrawal receipt.
+
+Never collect or store a user's internet banking password.
+
+Use provider tokenization or approved authorization flows.
+
+Implement withdrawal holds so reserved money cannot be spent simultaneously.
+
+A withdrawal must not be marked successful until the payout provider confirms the actual payout according to its settlement process.
+
+## 3.8 QR payments
+
+Support QR-based fiat payments.
+
+Users should be able to:
+- Scan a merchant QR code.
+- Generate a personal receiving QR code.
+- Review merchant identity.
+- Review payment amount.
+- Review applicable fees.
+- Confirm payment.
+- View payment status.
+
+Build the architecture to support authorized QR Ph integrations where applicable.
+
+Do not assume any QR image is automatically a legitimate payment instruction.
+
+Validate QR payloads on the backend.
+
+Support expiration, replay prevention, and transaction confirmation.
+
+## 3.9 Merchant payments
+
+Create a merchant module that supports:
+
+- Merchant registration.
+- Merchant verification.
+- Merchant profile.
+- Merchant QR generation.
+- Payment requests.
+- Customer payments.
+- Payment history.
+- Refund requests.
+- Merchant settlement reports.
+- Merchant transaction reconciliation.
+
+Merchant transactions must use the same authoritative financial ledger.
+
+Merchant balances and settlement amounts must be properly segregated in the accounting design.
+
+## 3.10 Bills payment
+
+Create a bill-payment system with a provider integration layer.
+
+Categories may include:
+- Electricity.
+- Water.
+- Telecommunications.
+- Internet.
+- Government payments.
+- Credit card billers.
+- Other supported billers.
+
+Features:
+- Browse billers.
+- Search billers.
+- Enter account/reference details.
+- Validate biller information.
+- Request payment quote.
+- Confirm payment.
+- View payment status.
+- Generate receipt.
+- View payment history.
+
+Do not hardcode billers as if they were connected to actual payment networks.
+
+Use sandbox providers or clearly labeled mock providers until integrations are authorized.
+
+## 3.11 Transactions and statements
+
+Provide a complete financial history.
+
+Transaction categories:
+- Cash In.
+- Cash Out.
+- Send Money.
+- Receive Money.
+- QR Payment.
+- Merchant Payment.
+- Bills Payment.
+- Refund.
+- Reversal.
+- Fee.
+- Adjustment.
+
+Filters:
+- Transaction type.
+- Status.
+- Amount range.
+- Date range.
+- Reference number.
+
+Features:
+- Transaction details.
+- Search.
+- Sort.
+- Pagination.
+- Downloadable statements.
+- Downloadable receipts.
+
+Every completed transaction must show:
+- Reference number.
+- Date and time.
+- Transaction type.
+- Sender or recipient, where applicable.
+- Amount.
+- Fee.
+- Total amount deducted.
+- Status.
+- Payment channel.
+- Description.
+
+Use Philippine local time (Asia/Manila) for customer-facing dates.
+
+Store timestamps consistently in UTC.
+
+## 3.12 Account security and settings
+
+Users must be able to manage:
+
+- Password.
+- MFA.
+- Authenticator application.
+- Passkeys where supported.
+- Registered devices.
+- Active sessions.
+- Trusted devices.
+- Login history.
+- Transaction authentication.
+- Account recovery.
+- Notification preferences.
+- Privacy settings.
+
+Notify customers of important account security events.
+
+Provide a way to revoke active sessions.
+
+Allow users to request account restriction or temporary account locking.
+
+## 3.13 Customer support
+
+Implement:
+- Help center.
+- FAQs.
+- Support tickets.
+- Transaction dispute requests.
+- Account recovery requests.
+- Complaint tracking.
+- Case status.
+- Customer support messaging.
+
+Customer support personnel must not have unrestricted access to financial operations.
+
+Support agents must never be able to directly edit wallet balances.
+
+---
+
+# 4. API SPECIFICATION AND REQUIRED ENDPOINTS
+
+Implement a versioned REST API.
+
+All endpoints must use:
+
+`/api/v1/`
+
+Use HTTPS in every non-local environment.
+
+All API endpoints must be documented in OpenAPI/Swagger.
+
+Use appropriate HTTP status codes.
+
+Use DTOs, validation, consistent naming, and pagination.
+
+Use a standard response format.
+
+### Standard successful response
+
+{
+  "success": true,
+  "data": {
+    "id": "transaction-id",
+    "status": "Completed"
+  },
+  "meta": {
+    "requestId": "request-id"
+  }
+}
+
+### Standard error response
+
+Use ASP.NET Core ProblemDetails with an application error code.
+
+Example:
+
+{
+  "type": "https://example.com/errors/insufficient-funds",
+  "title": "Insufficient Funds",
+  "status": 400,
+  "detail": "Your available balance is insufficient.",
+  "errorCode": "INSUFFICIENT_FUNDS",
+  "traceId": "trace-id"
+}
+
+Never disclose stack traces, SQL errors, internal system paths, or sensitive information.
+
+## 4.1 Authentication endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/auth/register` | Register a customer |
+| POST | `/auth/login` | Authenticate customer |
+| POST | `/auth/logout` | End current session |
+| POST | `/auth/logout-all` | Revoke all sessions |
+| POST | `/auth/email/verification` | Send email verification |
+| POST | `/auth/email/verification/confirm` | Verify email |
+| POST | `/auth/otp/challenges` | Request OTP |
+| POST | `/auth/otp/verify` | Verify OTP |
+| POST | `/auth/password/forgot` | Request password reset |
+| POST | `/auth/password/reset` | Reset password |
+| POST | `/auth/password/change` | Change authenticated password |
+| POST | `/auth/mfa/enroll` | Begin MFA enrollment |
+| POST | `/auth/mfa/verify` | Verify MFA challenge |
+| POST | `/auth/mfa/disable` | Disable MFA with additional authorization |
+| POST | `/auth/step-up/challenges` | Request transaction step-up authentication |
+| POST | `/auth/step-up/verify` | Complete step-up authentication |
+| GET | `/auth/me` | Get authenticated customer |
+| GET | `/auth/sessions` | List active sessions |
+| DELETE | `/auth/sessions/{sessionId}` | Revoke a session |
+
+## 4.2 Customer and KYC endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/customers/me` | Customer profile |
+| PUT | `/customers/me` | Update permitted profile fields |
+| GET | `/customers/me/status` | Get account status |
+| POST | `/kyc/submissions` | Submit KYC application |
+| GET | `/kyc/status` | View verification status |
+| POST | `/kyc/documents` | Upload verification document |
+| DELETE | `/kyc/documents/{documentId}` | Request permitted document deletion |
+| POST | `/kyc/additional-information` | Submit requested information |
+
+## 4.3 Wallet endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/wallet` | Get primary wallet |
+| GET | `/wallet/balance` | Get available and ledger balances |
+| GET | `/wallet/transactions` | List wallet transactions |
+| GET | `/wallet/transactions/{transactionId}` | Transaction details |
+| GET | `/wallet/statement` | Generate account statement |
+| GET | `/wallet/receiving-details` | Get receiving information |
+| GET | `/wallet/receiving-qr` | Get receiving QR information |
+
+## 4.4 Transfer endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/recipients/resolve` | Resolve recipient |
+| GET | `/beneficiaries` | List saved beneficiaries |
+| POST | `/beneficiaries` | Save beneficiary |
+| DELETE | `/beneficiaries/{id}` | Remove beneficiary |
+| POST | `/transfers/quotes` | Calculate authoritative transfer quote |
+| POST | `/transfers` | Execute internal transfer |
+| GET | `/transfers` | List transfers |
+| GET | `/transfers/{transferId}` | Get transfer details |
+| POST | `/transfers/{transferId}/cancel` | Request cancellation when eligible |
+
+Transfer execution requirements:
+
+The `POST /transfers` endpoint must require:
+
+- Valid authenticated session.
+- Valid quote identifier.
+- Valid recipient.
+- Valid transaction amount.
+- Appropriate step-up authentication when required.
+- Idempotency key.
+
+Example request:
+
+{
+  "quoteId": "quote-123",
+  "description": "Personal transfer"
+}
+
+Headers:
+
+`Idempotency-Key: unique-client-generated-key`
+
+The backend must retrieve the authoritative quote and validate its expiration, associated customer, recipient, amount, and fee.
+
+Never trust an amount supplied separately from a previously issued quote without revalidating it.
+
+## 4.5 Cash-in endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/cash-in/methods` | Available cash-in channels |
+| POST | `/cash-in/quotes` | Generate cash-in quote |
+| POST | `/cash-in/intents` | Create cash-in intent |
+| GET | `/cash-in/intents/{id}` | Get intent status |
+| GET | `/cash-in/history` | Cash-in history |
+
+## 4.6 Cash-out endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/cash-out/methods` | Available withdrawal channels |
+| POST | `/cash-out/quotes` | Calculate withdrawal fees |
+| POST | `/cash-out/intents` | Create withdrawal request |
+| GET | `/cash-out/intents/{id}` | Get withdrawal status |
+| GET | `/cash-out/history` | Withdrawal history |
+
+## 4.7 Bank account endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/bank-links` | List linked bank accounts |
+| POST | `/bank-links/sessions` | Initiate secure linking |
+| GET | `/bank-links/{id}` | Get linked account details |
+| DELETE | `/bank-links/{id}` | Unlink bank account |
+
+Do not store internet banking credentials.
+
+## 4.8 QR payment endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/qr/payment-intents` | Create payment request |
+| GET | `/qr/payment-intents/{id}` | Retrieve payment intent |
+| POST | `/qr/payment-quotes` | Calculate payment amount and fees |
+| POST | `/qr/payments` | Execute QR payment |
+| GET | `/qr/payments/history` | View QR payment history |
+
+## 4.9 Merchant endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/merchants/applications` | Apply for merchant account |
+| GET | `/merchants/me` | Merchant profile |
+| PUT | `/merchants/me` | Update permitted details |
+| POST | `/merchants/checkout-sessions` | Create checkout session |
+| GET | `/merchants/transactions` | List merchant payments |
+| GET | `/merchants/transactions/{id}` | Transaction details |
+| POST | `/merchants/refunds` | Request refund |
+| GET | `/merchants/settlements` | View settlements |
+| GET | `/merchants/reports` | Download merchant report |
+
+## 4.10 Bill payment endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/billers` | List available billers |
+| GET | `/billers/{id}` | Biller details |
+| POST | `/bill-payments/quotes` | Calculate payment |
+| POST | `/bill-payments` | Submit bill payment |
+| GET | `/bill-payments` | Payment history |
+| GET | `/bill-payments/{id}` | Payment status |
+
+## 4.11 Notifications and support endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/notifications` | List notifications |
+| GET | `/notifications/unread-count` | Unread count |
+| POST | `/notifications/{id}/read` | Mark as read |
+| POST | `/notifications/read-all` | Mark all as read |
+| POST | `/support/tickets` | Create support ticket |
+| GET | `/support/tickets` | List tickets |
+| GET | `/support/tickets/{id}` | Ticket details |
+| POST | `/support/tickets/{id}/messages` | Send support message |
+| POST | `/disputes` | Submit transaction dispute |
+| GET | `/disputes/{id}` | Dispute status |
+
+## 4.12 Webhook endpoints
+
+Implement provider webhooks.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/webhooks/payments/{provider}` | Payment provider notifications |
+| POST | `/webhooks/payouts/{provider}` | Payout provider notifications |
+| POST | `/webhooks/identity/{provider}` | Identity verification results |
+| POST | `/webhooks/billers/{provider}` | Biller notifications |
+
+Requirements:
+
+- Validate provider signatures.
+- Validate timestamps.
+- Prevent webhook replay.
+- Store incoming webhook identifiers.
+- Reject duplicate event processing.
+- Maintain an auditable webhook inbox.
+- Process events asynchronously where appropriate.
+- Never trust webhook content until authenticated and validated.
+- Support out-of-order webhook delivery.
+- Provide retry and dead-letter handling.
+- Reconcile webhook events against provider transaction records.
+
+A webhook returning HTTP 200 must not automatically mean that a financial transaction has settled.
+
+## 4.13 Administration endpoints
+
+Place administrative APIs under:
+
+`/api/v1/admin/`
+
+### Customer management
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/customers` | Search customers |
+| GET | `/admin/customers/{id}` | View customer |
+| POST | `/admin/customers/{id}/restrict` | Restrict account |
+| POST | `/admin/customers/{id}/suspend` | Suspend account |
+| POST | `/admin/customers/{id}/unlock` | Request account restoration |
+
+### KYC management
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/kyc/cases` | List KYC cases |
+| GET | `/admin/kyc/cases/{id}` | View KYC case |
+| POST | `/admin/kyc/cases/{id}/approve` | Approve KYC |
+| POST | `/admin/kyc/cases/{id}/reject` | Reject KYC |
+| POST | `/admin/kyc/cases/{id}/request-information` | Request more information |
+
+### Transaction operations
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/transactions` | Search transactions |
+| GET | `/admin/transactions/{id}` | Transaction inspection |
+| POST | `/admin/transactions/{id}/hold` | Place operational hold |
+| POST | `/admin/transactions/{id}/release` | Release authorized hold |
+| POST | `/admin/transactions/{id}/review` | Escalate transaction |
+| POST | `/admin/transactions/{id}/reverse` | Request financial reversal |
+
+Financial reversals must require appropriate permissions, reason codes, complete audit history, and maker-checker approval for high-risk actions.
+
+### Ledger operations
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/ledger/accounts` | Search ledger accounts |
+| GET | `/admin/ledger/journals` | Search journals |
+| GET | `/admin/ledger/journals/{id}` | Inspect journal |
+| POST | `/admin/ledger/adjustment-requests` | Create adjustment request |
+| GET | `/admin/ledger/adjustment-requests` | List adjustment requests |
+| POST | `/admin/ledger/adjustment-requests/{id}/approve` | Approve adjustment |
+
+Never implement an endpoint that directly changes a customer's authoritative balance.
+
+### Reconciliation
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/reconciliation/batches` | List reconciliation batches |
+| POST | `/admin/reconciliation/batches` | Start reconciliation |
+| GET | `/admin/reconciliation/batches/{id}` | View results |
+| GET | `/admin/reconciliation/exceptions` | View mismatches |
+| POST | `/admin/reconciliation/exceptions/{id}/resolve` | Record approved resolution |
+
+### Fraud and compliance
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/fraud/alerts` | Fraud alerts |
+| GET | `/admin/fraud/cases` | Fraud investigations |
+| GET | `/admin/compliance/cases` | Compliance investigations |
+| POST | `/admin/compliance/cases` | Create compliance case |
+| POST | `/admin/compliance/cases/{id}/assign` | Assign case |
+| POST | `/admin/compliance/cases/{id}/close` | Close case |
+
+### Administration and audit
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/admin/audit-logs` | Audit log search |
+| GET | `/admin/users` | Administrative users |
+| GET | `/admin/roles` | List roles |
+| POST | `/admin/users/{id}/roles` | Request role assignment |
+| GET | `/admin/system/health` | Operational status |
+
+All administrative endpoints must have separate authorization policies and additional protection for privileged accounts.
+
+## 4.14 Operational endpoints
+
+Implement:
+
+- `GET /health/live`
+- `GET /health/ready`
+- `GET /openapi/v1.json`
+
+Do not expose sensitive infrastructure details in public health responses.
+
+---
+
+# 5. TRANSACTION ENGINE DESIGN
+
+Create a dedicated financial transaction orchestration module.
+
+Do not implement all financial operations inside controllers.
+
+A transfer must use the following internal workflow:
+
+1. Receive authenticated request.
+2. Validate request schema.
+3. Validate idempotency key.
+4. Check customer status.
+5. Check KYC eligibility.
+6. Check wallet status.
+7. Validate quote.
+8. Validate recipient.
+9. Evaluate limits.
+10. Evaluate fraud and transaction risk.
+11. Obtain required step-up authentication.
+12. Reserve or debit eligible funds.
+13. Post balanced journal entries atomically.
+14. Record transaction state.
+15. Write an outbox event.
+16. Commit the database transaction.
+17. Notify the relevant parties.
+18. Return the transaction reference and actual status.
+
+For internal transfers, both wallet ledger entries must be committed in the same SQL transaction.
+
+For external transactions, maintain an explicit state machine.
+
+### Transaction statuses
+
+Use clearly defined states:
+
+- Created.
+- RequiresAuthentication.
+- Authorized.
+- Pending.
+- Processing.
+- Completed.
+- Failed.
+- Cancelled.
+- Expired.
+- UnderReview.
+- ReversalPending.
+- Reversed.
+
+Enforce permitted state transitions.
+
+Do not allow clients to submit their own transaction status.
+
+### Idempotency
+
+All financial mutation endpoints must support idempotency.
+
+Use an `Idempotency-Key` header.
+
+Store:
+- Customer ID.
+- Idempotency key.
+- Request hash.
+- Original response.
+- Processing state.
+- Creation time.
+- Expiration/retention metadata.
+
+Enforce a unique constraint on the appropriate customer/key combination.
+
+A repeated request with the same key and same payload must not execute another financial transaction.
+
+A repeated request with the same key and a different payload must be rejected.
+
+### Transaction limits
+
+Create configurable limits for:
+
+- Per-transaction amount.
+- Daily transaction amount.
+- Monthly transaction amount.
+- Number of daily transactions.
+- Cash-in limits.
+- Cash-out limits.
+- Internal transfers.
+- Merchant payments.
+
+Limits must depend on approved customer verification and risk profiles.
+
+Do not hardcode assumed BSP transaction limits.
+
+---
+
+# 6. DATABASE DESIGN
+
+Use Microsoft SQL Server with Entity Framework Core migrations.
+
+Create normalized relational tables with explicit relationships and appropriate indexes.
+
+The initial database should include the following logical entities.
+
+## Identity and customers
+
+- AspNetUsers.
+- AspNetRoles.
+- AspNetUserRoles.
+- CustomerProfiles.
+- CustomerContacts.
+- CustomerAddresses.
+- CustomerDevices.
+- CustomerSessions.
+- CustomerSecurityEvents.
+
+Use ASP.NET Core Identity for identity management.
+
+## KYC and compliance
+
+- KycCases.
+- KycDocuments.
+- KycVerificationEvents.
+- CustomerRiskProfiles.
+- ComplianceCases.
+- ScreeningResults.
+- ComplianceReviewHistory.
+
+Store document binaries separately in private Blob Storage.
+
+## Wallet and accounting
+
+- Wallets.
+- LedgerAccounts.
+- JournalEntries.
+- JournalLines.
+- Transactions.
+- TransactionHolds.
+- BalanceProjections.
+- FeeSchedules.
+- TransactionLimits.
+
+Use immutable journal entries and enforce financial invariants.
+
+Each journal must contain a balancing set of debit and credit lines.
+
+## Transfers and payments
+
+- Beneficiaries.
+- TransferQuotes.
+- TransferRequests.
+- PaymentIntents.
+- CashInIntents.
+- CashOutIntents.
+- BankLinks.
+- MerchantAccounts.
+- MerchantLocations.
+- MerchantSettlements.
+- QRPaymentIntents.
+- Billers.
+- BillPayments.
+- Refunds.
+- Reversals.
+
+## External integration
+
+- PaymentProviders.
+- ProviderTransactions.
+- ProviderWebhookInbox.
+- ProviderSettlementRecords.
+- ReconciliationBatches.
+- ReconciliationExceptions.
+- OutboxMessages.
+
+## Security and operations
+
+- AuditLogs.
+- IdempotencyRecords.
+- FraudAlerts.
+- FraudCases.
+- SupportTickets.
+- SupportMessages.
+- Notifications.
+- AdministrativeActions.
+
+### Database requirements
+
+- Use SQL Server `BIGINT` for integer-centavo monetary amounts.
+- Use `DATETIME2` with UTC timestamps.
+- Use `ROWVERSION` for concurrency control.
+- Use foreign keys.
+- Use unique constraints.
+- Use appropriate check constraints.
+- Index transaction references and frequently queried account identifiers.
+- Avoid unnecessary denormalization.
+- Never cascade-delete financial records.
+- Use soft deletion for permitted customer and configuration records.
+- Keep sensitive document storage outside general-purpose database tables.
+- Apply encryption at rest and appropriate application-level field encryption.
+- Keep database migrations version-controlled.
+
+Create a complete ER diagram.
+
+---
+
+# 7. SECURITY ARCHITECTURE
+
+Security should be designed according to the threat model of a centralized financial platform.
+
+Use Binance and Bybit as references for robust security practices, not as claims that the resulting application has equivalent security certification or infrastructure.
+
+Use MetaMask only as inspiration for transparent and user-understandable transaction confirmation. There are no private keys, seed phrases, blockchain signatures, or decentralized custody functions in this product.
+
+## 7.1 Authentication
+
+Implement:
+
+- ASP.NET Core Identity.
+- Strong password policy.
+- Password hashing through the maintained ASP.NET Core Identity implementation.
+- Multi-factor authentication.
+- TOTP authenticator support.
+- Optional passkey support.
+- Email verification.
+- Mobile OTP verification.
+- Account lockout.
+- Suspicious login detection.
+- Session management.
+- Device management.
+- Secure password recovery.
+
+Prefer phishing-resistant MFA for customers and mandatory strong MFA for privileged staff.
+
+Do not treat SMS OTP as sufficient protection for sensitive financial activity.
+
+## 7.2 Session security
+
+Use:
+- Secure cookies.
+- HttpOnly.
+- SameSite protections.
+- HTTPS-only cookie transmission.
+- CSRF protection.
+- Session rotation.
+- Session expiration.
+- Session revocation.
+- Device/session monitoring.
+
+Do not store authentication credentials or bearer tokens in localStorage.
+
+## 7.3 Authorization
+
+Implement role-based and policy-based authorization.
+
+Roles should include:
+
+- Customer.
+- Merchant.
+- SupportAgent.
+- KycReviewer.
+- FraudAnalyst.
+- ComplianceOfficer.
+- FinanceOfficer.
+- OperationsOfficer.
+- SecurityAdministrator.
+- SystemAdministrator.
+
+Never assume that hiding a frontend component prevents unauthorized API calls.
+
+All authorization decisions must be enforced on the backend.
+
+Implement least privilege.
+
+## 7.4 Transaction authentication
+
+Sensitive transactions must require additional authentication according to configurable risk policy.
+
+Examples:
+- New device.
+- New beneficiary.
+- Unusually large transfer.
+- Unusual withdrawal.
+- Unusual transaction frequency.
+- Suspicious geographic/device change.
+- Account recovery followed by a transaction.
+
+Support step-up authentication, transaction-specific authorization challenges, and expiration of authorization challenges.
+
+## 7.5 Encryption
+
+Implement:
+
+- TLS 1.2 or higher, preferring TLS 1.3 where supported.
+- Database encryption at rest.
+- Azure Storage encryption.
+- Field-level application encryption for sensitive information.
+- Key Vault-managed encryption keys.
+- Rotation policies.
+- Restricted access to cryptographic keys.
+- Encrypted backups.
+
+Do not store encryption keys in source code, configuration files, or repositories.
+
+Use managed identities and Key Vault integration.
+
+Consider Managed HSM for high-value cryptographic operations that require stronger key custody.
+
+## 7.6 API security
+
+Implement:
+
+- Strict request validation.
+- Strict CORS policy.
+- CSRF protection for cookie-authenticated mutations.
+- Rate limiting.
+- Request size limits.
+- Abuse prevention.
+- Secure error handling.
+- Parameterized SQL through EF Core.
+- Output encoding.
+- Protection against injection.
+- Protection against IDOR/BOLA.
+- Protection against broken access control.
+- API versioning.
+- Security headers.
+- Content Security Policy.
+- HSTS.
+- Request correlation IDs.
+
+All customer-facing APIs must verify object ownership.
+
+A customer must never be able to access another customer's wallet, transactions, documents, or account information by changing an identifier in an API request.
+
+## 7.7 Fraud detection
+
+Implement a risk engine that evaluates:
+
+- Transfer amount.
+- Transfer frequency.
+- Device fingerprint and security signals.
+- New device registration.
+- New recipient.
+- Sudden withdrawal behavior.
+- Repeated failed authentication.
+- Suspicious account activity.
+- Unusual merchant behavior.
+- Account takeover indicators.
+- Transaction velocity.
+- Customer risk profile.
+
+Use configurable rules initially.
+
+Do not require machine learning in the first implementation.
+
+Implement:
+- Alert generation.
+- Risk scoring.
+- Transaction review.
+- Temporary holds.
+- Escalation.
+- Manual investigation.
+- Documented disposition.
+
+Never automatically freeze all customer funds solely because a single simplistic fraud rule fires. Use controlled, policy-based responses.
+
+## 7.8 Audit logging
+
+Record sensitive events, including:
+
+- Login attempts.
+- Successful authentication.
+- Password changes.
+- MFA changes.
+- Session revocation.
+- Beneficiary creation.
+- Transfer initiation.
+- Transaction approvals.
+- Transaction reversals.
+- KYC decisions.
+- Account restrictions.
+- Administrative activities.
+- Ledger adjustments.
+- Configuration changes.
+
+Audit records must be tamper-resistant, access-controlled, and retained under a defined retention policy.
+
+Store:
+- Actor ID.
+- Action.
+- Timestamp.
+- Request ID.
+- Target entity.
+- Outcome.
+- Reason code.
+- Appropriate source/security metadata.
+
+Do not log passwords, OTPs, tokens, full government identification numbers, or other secrets.
+
+Use protected, append-only or immutable audit storage for high-value audit events.
+
+## 7.9 Administrative security
+
+Implement:
+
+- Mandatory MFA.
+- Separate staff identity provider using Microsoft Entra ID.
+- Privileged access restrictions.
+- Role-based access.
+- Administrative session monitoring.
+- Maker-checker approvals.
+- Dual approval for sensitive financial adjustments.
+- Detailed audit trails.
+- Emergency access procedures.
+
+An administrator must never have unrestricted access to directly alter the wallet ledger.
+
+---
+
+# 8. REGULATORY AND COMPLIANCE REQUIREMENTS FOR THE PHILIPPINES
+
+Design the application for the Philippine regulatory environment.
+
+This section is a software engineering requirement, not a substitute for legal advice or authorization to operate.
+
+The system must support a compliance program appropriate to the legal classification and actual activities of the business.
+
+Before any real customer funds are accepted, require a documented legal and regulatory determination covering:
+
+1. Whether the proposed business is issuing electronic money.
+2. Whether the company must be authorized by the Bangko Sentral ng Pilipinas as an Electronic Money Issuer.
+3. Whether it is also performing an activity requiring a separate license, registration, or authorization.
+4. Whether payment system operator requirements apply.
+5. Whether a licensed bank, EMI, or regulated financial institution must provide the underlying financial services.
+6. Applicable AML/CFT obligations.
+7. Data privacy obligations.
+8. Consumer protection requirements.
+9. Outsourcing and third-party technology requirements.
+
+Do not assume that building an e-wallet automatically authorizes the company to operate an e-wallet.
+
+Do not describe the service as a bank or represent its wallet balance as a bank deposit unless the relevant legal status supports that representation.
+
+The application must not claim that customer funds are insured by PDIC unless this is legally applicable.
+
+### Regulatory engineering requirements
+
+Build support for:
+- Know Your Customer.
+- Customer due diligence.
+- Enhanced due diligence.
+- Risk-based customer classification.
+- Politically exposed person screening.
+- Sanctions screening.
+- Suspicious transaction escalation.
+- Compliance case management.
+- Transaction monitoring.
+- Record retention.
+- Compliance reporting exports.
+- Customer complaint handling.
+- Privacy rights and request management.
+- Data retention and deletion workflows subject to legal retention obligations.
+
+Use configurable AML thresholds and rules.
+
+Never hardcode reporting thresholds or assume that a threshold alone determines whether a transaction is suspicious.
+
+Support secure regulatory reporting workflows with authorized compliance personnel.
+
+### Philippine privacy requirements
+
+Design for compliance with the Data Privacy Act of 2012 (Republic Act No. 10173) and its implementing rules.
+
+Provide:
+- Privacy notice.
+- Lawful processing documentation.
+- Consent management where consent is the applicable legal basis.
+- Data minimization.
+- Access controls.
+- Privacy requests.
+- Retention policies.
+- Breach response procedures.
+- Personal data protection impact assessment support.
+- DPO and compliance workflows.
+
+### Payment card requirements
+
+If debit or credit card payments are introduced, use a compliant payment processor and tokenization.
+
+Do not store card CVV values.
+
+Avoid handling raw cardholder data directly.
+
+Determine the applicable PCI DSS scope before enabling card functionality.
+
+If card processing is not required for the initial product, keep it disabled.
+
+---
+
+# 9. FRONTEND UI/UX SPECIFICATION
+
+Build a polished financial application inspired by GCash's accessibility, without copying its design.
+
+The visual direction must communicate:
+
+- Trust.
+- Security.
+- Simplicity.
+- Clarity.
+- Financial professionalism.
+- Accessibility.
+
+Use a modern fintech interface with restrained colors, clear typography, rounded cards, consistent spacing, and recognizable icons.
+
+Suggested visual direction:
+
+- Deep navy or dark blue as a primary trust color.
+- Cyan or turquoise as an accent.
+- White or soft neutral surfaces.
+- Green for completed transactions.
+- Red for failures or security warnings.
+- Amber for pending statuses.
+
+Make all colors configurable through CSS variables.
+
+## 9.1 Responsive behavior
+
+Mobile:
+- Bottom navigation.
+- Compact wallet summary.
+- Large touch targets.
+- One-handed navigation.
+- Full-screen transaction flows.
+- Mobile camera QR scanning with appropriate permission handling.
+- Simplified transaction confirmation.
+
+Desktop:
+- Sidebar navigation.
+- Main financial dashboard.
+- Wider transaction tables.
+- Additional account and security information.
+- Administrative dashboards optimized for large displays.
+
+Support:
+- 320px mobile width and above.
+- Tablets.
+- Laptop displays.
+- Large monitors.
+
+Do not create a desktop-only interface that simply shrinks to fit a mobile screen.
+
+## 9.2 Main navigation
+
+Customer navigation:
+
+1. Home.
+2. Wallet.
+3. Send Money.
+4. Transactions.
+5. Payments.
+6. Profile.
+
+Quick actions on the dashboard:
+
+- Cash In.
+- Cash Out.
+- Send.
+- Receive.
+- Scan QR.
+- Pay Bills.
+
+## 9.3 Required frontend pages
+
+Public:
+- Landing Page.
+- Login.
+- Registration.
+- Password Recovery.
+- Email Verification.
+- Privacy Policy.
+- Terms and Conditions.
+- Help Center.
+
+Customer:
+- Dashboard.
+- Wallet.
+- Send Money.
+- Receive Money.
+- Recipient Selection.
+- Transfer Confirmation.
+- Cash In.
+- Cash Out.
+- QR Scanner.
+- QR Payment Confirmation.
+- Bill Payments.
+- Merchant Payments.
+- Transaction History.
+- Transaction Details.
+- Transaction Receipts.
+- Notifications.
+- Account Profile.
+- Identity Verification.
+- Security Center.
+- Device Management.
+- Support Center.
+- Dispute Management.
+
+Merchant:
+- Merchant Dashboard.
+- Merchant QR.
+- Payment Requests.
+- Payment History.
+- Refund Requests.
+- Settlement Reports.
+- Merchant Settings.
+
+Administration:
+- Admin Dashboard.
+- Customer Management.
+- KYC Review.
+- Transaction Monitoring.
+- Fraud Alerts.
+- Compliance Cases.
+- Ledger Explorer.
+- Reconciliation.
+- Merchant Management.
+- Audit Logs.
+- User and Role Management.
+- System Configuration.
+
+## 9.4 Transaction confirmation UX
+
+This is a critical requirement.
+
+Before executing a transfer, show:
+
+**Review Transfer**
+
+Recipient: Juan Dela Cruz
+
+Amount: ₱1,000.00
+
+Transfer Fee: ₱0.00
+
+Total Deducted: ₱1,000.00
+
+Currency: PHP
+
+Require the user to explicitly confirm the transaction.
+
+Show a persistent transaction reference after submission.
+
+Clearly differentiate:
+- Processing.
+- Completed.
+- Failed.
+- Under Review.
+- Reversed.
+
+Do not display a success screen while the transaction is still pending.
+
+## 9.5 Accessibility
+
+Aim for WCAG 2.2 AA.
+
+Support:
+- Keyboard navigation.
+- Screen readers.
+- Clear labels.
+- Accessible form validation.
+- Focus indicators.
+- Color contrast.
+- Responsive text.
+- Reduced-motion preferences.
+- Accessible confirmation dialogs.
+
+## 9.6 Loading and failure states
+
+Every page and financial workflow must support:
+
+- Loading state.
+- Empty state.
+- Error state.
+- Retry state.
+- Offline/connection interruption state.
+- Pending transaction state.
+- Success state.
+
+When a transaction submission times out, the frontend must retrieve its existing status using the transaction reference or idempotency key rather than blindly issuing a new transaction.
+
+---
+
+# 10. SYSTEM INFRASTRUCTURE AND DEPLOYMENT
+
+Create a secure Azure deployment architecture.
+
+Recommended logical architecture:
+
+Browser
+   |
+Azure Front Door + WAF
+   |
+ASP.NET Core Application / BFF
+   |
+   |--- React Frontend
+   |--- REST API
+   |--- Authentication
+   |--- Transaction Engine
+   |--- Risk Engine
+   |
+   |--- Azure SQL Database
+   |--- Azure Service Bus
+   |--- Azure Key Vault
+   |--- Azure Blob Storage
+   |
+External Financial Service Providers
+
+Use private networking for database, message broker, and sensitive storage connections wherever practical.
+
+## 10.1 Application deployment
+
+Separate:
+- Development.
+- Testing.
+- Staging.
+- Production.
+
+Never use real production credentials in development.
+
+Use environment-specific configuration.
+
+Use Azure Bicep to define cloud infrastructure.
+
+## 10.2 Background processing
+
+Use ASP.NET Core BackgroundService and Azure Service Bus for asynchronous operations.
+
+Examples:
+- Notification delivery.
+- Transaction event processing.
+- External provider processing.
+- Settlement reconciliation.
+- Fraud alert generation.
+- Statement generation.
+- Scheduled compliance tasks.
+
+Use the transactional outbox pattern.
+
+Ensure message handlers are idempotent.
+
+Never rely on a background notification being delivered for a financial journal entry to be considered committed.
+
+## 10.3 Monitoring
+
+Use Application Insights and Azure Monitor.
+
+Monitor:
+- API latency.
+- Error rate.
+- Failed logins.
+- Authentication anomalies.
+- Transaction processing failures.
+- Ledger posting failures.
+- Reconciliation mismatches.
+- Provider downtime.
+- Queue backlog.
+- Database health.
+- Background worker failures.
+- Unusual administrative activity.
+
+Generate operational alerts.
+
+Keep sensitive customer data out of application telemetry.
+
+## 10.4 Backups and disaster recovery
+
+Implement:
+- Automated database backups.
+- Point-in-time recovery.
+- Encrypted backup retention.
+- Recovery testing.
+- Disaster recovery documentation.
+- Geographic redundancy where justified.
+- Reconciliation after restoration.
+- Defined RPO and RTO targets.
+
+Do not assume a backup is valid until a restoration test has succeeded.
+
+## 10.5 Network security
+
+Implement:
+- Private endpoints.
+- Network segmentation.
+- Restricted inbound traffic.
+- Restricted outbound traffic where practical.
+- Web Application Firewall.
+- DDoS protections.
+- Secrets isolation.
+- Separate production and non-production environments.
+
+Do not expose SQL Server publicly.
+
+---
+
+# 11. TESTING AND QUALITY ASSURANCE
+
+Financial correctness is mandatory.
+
+Use Microsoft testing tooling where practical, including MSTest, and use SQL Server integration tests against the actual database engine.
+
+Test the backend independently of the frontend.
+
+## 11.1 Unit testing
+
+Test:
+- Money calculations.
+- Fee calculation.
+- Transaction limit enforcement.
+- Ledger balancing.
+- Transaction state transitions.
+- Authorization rules.
+- Idempotency behavior.
+- Risk decisions.
+- Reversal logic.
+
+## 11.2 Integration testing
+
+Test:
+- User registration.
+- Login.
+- MFA.
+- KYC submission.
+- Wallet creation.
+- Internal transfers.
+- Cash-in provider callbacks.
+- Cash-out workflows.
+- QR payments.
+- Merchant payments.
+- Bill payments.
+- Webhook processing.
+- Administrative approvals.
+- Reconciliation.
+
+## 11.3 Financial stress testing
+
+The following scenarios must be covered:
+
+**Scenario A: Double spending**
+
+A user has ₱1,000 and attempts two simultaneous ₱800 transfers.
+
+Expected result:
+Only one transfer may succeed. The wallet must never become negative.
+
+**Scenario B: Repeated request**
+
+A user submits the same transfer request multiple times with the same idempotency key.
+
+Expected result:
+Only one financial transaction is posted.
+
+**Scenario C: Concurrent recipient payments**
+
+Two users send money to the same recipient simultaneously.
+
+Expected result:
+Both valid transactions post correctly without inconsistent ledger records.
+
+**Scenario D: Provider timeout**
+
+An external payment provider times out after receiving an instruction.
+
+Expected result:
+The system must reconcile the provider status before deciding whether to retry or reverse.
+
+**Scenario E: Reversal**
+
+A completed eligible transaction requires reversal.
+
+Expected result:
+An auditable compensating journal is created. Original entries remain immutable.
+
+**Scenario F: Invalid webhook**
+
+An unauthenticated or replayed webhook arrives.
+
+Expected result:
+It is rejected or quarantined, and no financial operation is duplicated.
+
+**Scenario G: Unauthorized access**
+
+A customer tries to view or manipulate another customer's wallet.
+
+Expected result:
+Access is denied.
+
+**Scenario H: Database interruption**
+
+A transfer encounters a database failure during processing.
+
+Expected result:
+No partially posted transfer or unbalanced journal remains.
+
+## 11.4 Security testing
+
+Perform:
+- OWASP application security testing.
+- Authentication testing.
+- Authorization testing.
+- IDOR/BOLA testing.
+- CSRF testing.
+- XSS testing.
+- SQL injection testing.
+- SSRF testing.
+- Rate-limit testing.
+- Session management testing.
+- API fuzz testing.
+- Dependency vulnerability scanning.
+- Infrastructure security assessment.
+- Penetration testing before production.
+
+Do not claim the application is bank-grade or production-secure merely because these controls have been implemented.
+
+Require independent security review.
+
+---
+
+# 12. REQUIRED DELIVERABLES
+
+The development agent must produce the following.
+
+## Software deliverables
+
+1. Complete React and TypeScript frontend.
+2. Complete ASP.NET Core backend.
+3. ASP.NET Core Identity implementation.
+4. Microsoft SQL Server database.
+5. Entity Framework Core models.
+6. Entity Framework Core migrations.
+7. Financial transaction engine.
+8. Double-entry ledger.
+9. API endpoints.
+10. Administrative dashboard.
+11. Merchant dashboard.
+12. Security and compliance modules.
+13. Provider integration abstraction.
+14. Background processing.
+15. Notifications.
+16. Audit logging.
+17. Reconciliation engine.
+18. Automated tests.
+19. Azure infrastructure definitions.
+
+## Documentation deliverables
+
+Create:
+
+- `README.md` — Project overview and installation.
+- `ARCHITECTURE.md` — System architecture.
+- `API_DOCUMENTATION.md` — API endpoint reference.
+- `DATABASE.md` — Database schema and relationships.
+- `SECURITY.md` — Security architecture and threat model.
+- `LEDGER.md` — Financial accounting design.
+- `COMPLIANCE.md` — Philippine compliance considerations and unresolved legal gates.
+- `DEPLOYMENT.md` — Azure deployment instructions.
+- `TESTING.md` — Testing instructions and results.
+- `OPERATIONS.md` — Operational procedures.
+- `DISASTER_RECOVERY.md` — Backup and recovery procedures.
+
+Generate an OpenAPI specification for the REST API.
+
+Generate an ER diagram and architecture diagram.
+
+---
+
+# 13. REQUIRED PROJECT STRUCTURE
+
+Use a clean and modular repository structure.
+
+Suggested:
+
+```text
+PhilippineWallet/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── api/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── features/
+│   │   │   ├── authentication/
+│   │   │   ├── dashboard/
+│   │   │   ├── wallet/
+│   │   │   ├── transfers/
+│   │   │   ├── payments/
+│   │   │   ├── transactions/
+│   │   │   ├── profile/
+│   │   │   └── security/
+│   │   ├── hooks/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   ├── routes/
+│   │   ├── styles/
+│   │   ├── types/
+│   │   └── utils/
+│   └── package.json
+│
+├── backend/
+│   ├── PhilippineWallet.Api/
+│   ├── PhilippineWallet.Application/
+│   ├── PhilippineWallet.Domain/
+│   ├── PhilippineWallet.Infrastructure/
+│   ├── PhilippineWallet.Contracts/
+│   ├── PhilippineWallet.Worker/
+│   └── PhilippineWallet.Tests/
+│
+├── database/
+│   ├── migrations/
+│   ├── scripts/
+│   └── diagrams/
+│
+├── infrastructure/
+│   ├── bicep/
+│   ├── environments/
+│   └── pipelines/
+│
+├── docs/
+│
+├── .gitignore
+├── README.md
+└── ARCHITECTURE.md
+```
+
+Maintain strict separation between frontend and backend.
+
+The frontend must never have direct database access.
+
+---
+
+# 14. DEVELOPMENT PHASES
+
+Do not attempt to generate an incomplete application with hundreds of disconnected files in one step.
+
+Implement the system in controlled, testable phases.
+
+## Phase 1 — Foundation
+
+- Create repository structure.
+- Configure React and TypeScript.
+- Configure ASP.NET Core.
+- Configure SQL Server.
+- Set up EF Core.
+- Implement the database migrations.
+- Configure authentication.
+- Configure application logging.
+- Set up OpenAPI.
+- Establish development and staging configuration.
+
+Deliverable: Running frontend, backend, database, and authentication.
+
+## Phase 2 — Financial core
+
+- Create customer wallets.
+- Implement the ledger.
+- Implement the Money value object.
+- Implement journal posting.
+- Implement balance calculations.
+- Implement transaction state machine.
+- Implement idempotency.
+- Implement transfer limits.
+- Implement concurrency protection.
+
+Deliverable: A fully tested internal wallet transfer system.
+
+## Phase 3 — Customer experience
+
+- Implement dashboard.
+- Implement registration.
+- Implement KYC workflow.
+- Implement Send Money.
+- Implement Receive Money.
+- Implement transaction history.
+- Implement receipts.
+- Implement account settings.
+- Implement responsive mobile interface.
+
+Deliverable: Complete customer-facing wallet application.
+
+## Phase 4 — Financial integrations
+
+- Implement provider abstraction.
+- Implement sandbox cash-in.
+- Implement sandbox cash-out.
+- Implement payment webhooks.
+- Implement QR payments.
+- Implement merchant accounts.
+- Implement bill payments.
+- Implement reconciliation.
+
+Deliverable: Working sandbox financial integrations.
+
+## Phase 5 — Security and operations
+
+- Implement MFA.
+- Implement device management.
+- Implement fraud detection.
+- Implement audit logging.
+- Implement admin roles.
+- Implement maker-checker.
+- Implement administrative dashboard.
+- Implement compliance case management.
+
+Deliverable: Financial operations and security environment.
+
+## Phase 6 — Infrastructure and deployment
+
+- Write Azure Bicep templates.
+- Configure Azure SQL.
+- Configure Service Bus.
+- Configure Key Vault.
+- Configure Blob Storage.
+- Configure monitoring.
+- Configure CI/CD.
+- Configure backups.
+- Test disaster recovery.
+
+Deliverable: Deployable staging environment.
+
+## Phase 7 — Production readiness
+
+- Security review.
+- Penetration testing.
+- Load testing.
+- Concurrency testing.
+- Ledger integrity testing.
+- Reconciliation testing.
+- Provider certification.
+- Operational acceptance testing.
+- Legal and regulatory approval verification.
+
+Deliverable: A documented production-readiness assessment.
+
+---
+
+# 15. IMPLEMENTATION RULES FOR THE AI CODING AGENT
+
+These instructions are mandatory.
+
+1. Do not produce only a system design. Implement actual working source code.
+
+2. Inspect the existing repository before creating, changing, or deleting files.
+
+3. Do not overwrite working code without understanding its purpose.
+
+4. Use C# and ASP.NET Core for all backend business logic.
+
+5. Use Microsoft SQL Server for the relational database.
+
+6. Use React, TypeScript, and CSS for the frontend.
+
+7. Do not use mock financial balances in the actual transaction engine.
+
+8. Do not create fake payment-provider integrations and present them as live integrations.
+
+9. Use clearly labeled sandbox adapters for services that have no real provider credentials or authorization.
+
+10. Implement backend validation for every financial operation.
+
+11. Implement authorization on every protected endpoint.
+
+12. Do not expose sensitive information through API responses.
+
+13. Do not place secrets inside source code.
+
+14. Do not directly edit wallet balances.
+
+15. Do not use floating-point arithmetic for money.
+
+16. Do not allow frontend code to approve financial transactions.
+
+17. Do not silently omit requested endpoints or features.
+
+18. If an integration requires external credentials, document precisely what credentials and provider setup are needed.
+
+19. If a security control cannot be implemented properly, explicitly document the missing protection.
+
+20. Do not claim compliance, licensing, certification, production readiness, or bank-grade security without actual evidence.
+
+21. Every implemented feature must have corresponding automated tests.
+
+22. Every API endpoint must be documented.
+
+23. Every database change must have an EF Core migration.
+
+24. Every financial mutation must have appropriate idempotency and audit handling.
+
+25. Build and run the application after each major development phase.
+
+26. Fix compilation errors and test failures before progressing.
+
+27. Keep the project runnable at every completed phase.
+
+28. Maintain documentation as the architecture evolves.
+
+29. Use secure defaults for development, staging, and production.
+
+30. Prioritize financial correctness, security, availability, and data integrity over visual shortcuts.
+
+---
+
+# 16. FINAL ACCEPTANCE CRITERIA
+
+The project is not complete until all of the following are demonstrable:
+
+### Functional
+
+- Users can register.
+- Users can authenticate securely.
+- Users can complete the supported KYC workflow.
+- Users can view their wallet.
+- Users can send PHP.
+- Users can receive PHP.
+- Users can view financial history.
+- Users can generate transaction receipts.
+- Users can manage account security.
+- Administrators can review customers and transactions.
+- Merchants can receive supported payments.
+- Cash-in and cash-out work through verified sandbox integrations.
+- QR payments work in the supported sandbox environment.
+- Bill payments work through a verified sandbox integration.
+
+### Financial integrity
+
+- All posted financial transactions have balanced journal entries.
+- No concurrent double spending is possible.
+- Idempotency prevents duplicate transfers.
+- Failed database transactions do not leave partial postings.
+- Reversals use compensating journal entries.
+- Provider settlements can be reconciled.
+- Wallet balances can be independently reconstructed from the ledger.
+
+### Security
+
+- Passwords are never stored in plaintext.
+- MFA works.
+- Sessions can be revoked.
+- Sensitive APIs require authentication and appropriate authorization.
+- Customers cannot access other customers' records.
+- Secrets are stored outside source code.
+- Webhooks are authenticated and protected against replay.
+- Administrative activities are audited.
+- Sensitive customer information is protected.
+- Security testing results are documented.
+
+### User experience
+
+- The site works on mobile and desktop browsers.
+- All primary financial flows are usable on mobile.
+- Navigation is consistent.
+- Transaction status is clear.
+- Financial amounts are always displayed in PHP.
+- Important operations require confirmation.
+- Error messages are understandable.
+- The application has accessible loading and failure states.
+
+### Operational readiness
+
+- The solution builds successfully.
+- Database migrations run successfully.
+- Automated tests pass.
+- Application monitoring works.
+- Backups are configured.
+- A restore test has been performed.
+- Provider integrations have documented status.
+- Deployment instructions are complete.
+- Production regulatory and licensing gates are explicitly documented.
+
+## Final instruction
+
+Build an original Philippine Peso digital wallet platform that combines the operational discipline and security architecture associated with major fintech platforms with the intuitive, approachable experience of a mainstream Philippine e-wallet.
+
+The architecture must be designed around a trustworthy financial ledger, secure identity, controlled money movement, operational resilience, and regulatory readiness.
+
+The product must feel simple to ordinary customers while maintaining rigorous financial and security controls behind the scenes.
+
+Do not sacrifice financial correctness for convenience, and do not sacrifice usability for unnecessary technical complexity.
+
+The finished product should be a complete, maintainable, testable, modular, responsive, and deployable software system—not merely a demonstration website.

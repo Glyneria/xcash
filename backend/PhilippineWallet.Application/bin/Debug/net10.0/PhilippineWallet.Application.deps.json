@@ -1,0 +1,53 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "PhilippineWallet.Application/1.0.0": {
+        "dependencies": {
+          "PhilippineWallet.Contracts": "1.0.0",
+          "PhilippineWallet.Domain": "1.0.0"
+        },
+        "runtime": {
+          "PhilippineWallet.Application.dll": {}
+        }
+      },
+      "PhilippineWallet.Contracts/1.0.0": {
+        "runtime": {
+          "PhilippineWallet.Contracts.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "PhilippineWallet.Domain/1.0.0": {
+        "runtime": {
+          "PhilippineWallet.Domain.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "PhilippineWallet.Application/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "PhilippineWallet.Contracts/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "PhilippineWallet.Domain/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

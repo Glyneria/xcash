@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/PhilippineWallet.Api/PhilippineWallet.Api.csproj" />
+    <Project Path="backend/PhilippineWallet.Application/PhilippineWallet.Application.csproj" />
+    <Project Path="backend/PhilippineWallet.Contracts/PhilippineWallet.Contracts.csproj" />
+    <Project Path="backend/PhilippineWallet.Domain/PhilippineWallet.Domain.csproj" />
+    <Project Path="backend/PhilippineWallet.Infrastructure/PhilippineWallet.Infrastructure.csproj" />
+    <Project Path="backend/PhilippineWallet.Tests/PhilippineWallet.Tests.csproj" />
+    <Project Path="backend/PhilippineWallet.Worker/PhilippineWallet.Worker.csproj" />
+  </Folder>
+</Solution>
