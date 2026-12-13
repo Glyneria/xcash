@@ -11,6 +11,9 @@ An original Philippine Peso wallet MVP built with React, TypeScript, ASP.NET Cor
 - Transfer quotes, recipient resolution, review confirmation, and idempotency
 - Wallet dashboard and transaction history
 - Responsive desktop/mobile UI
+- Account Profile page with account and security information
+- Authenticator-app TOTP MFA setup and verification
+- WebAuthn passkey registration, login, listing, and revocation
 
 This MVP uses **clearly labeled development funding**: each newly registered account receives ₱1,000.00 through a balanced development clearing journal. It is not real payment capability and must not be used for real customer funds.
 

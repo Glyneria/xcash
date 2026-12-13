@@ -603,6 +603,93 @@ input {
   width: 100%;
 }
 
+.secondary {
+  width: 100%;
+  height: 46px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.profile-panel {
+  grid-column: 1 / -1;
+}
+
+.panel-content {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.panel-content h3,
+.passkey-list h3 {
+  margin: 0 0 8px;
+}
+
+.field {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf1f4;
+}
+
+.field .label {
+  color: var(--muted);
+}
+
+.field .value {
+  font-weight: 800;
+}
+
+.panel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(160px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-top: 18px;
+}
+
+.panel-actions label {
+  min-width: 0;
+}
+
+.mfa-setup {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 18px;
+  background: #f4f8fa;
+  border-radius: 12px;
+}
+
+.mfa-setup code {
+  word-break: break-all;
+}
+
+.passkey-list {
+  margin-top: 18px;
+}
+
+.passkey-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #edf1f4;
+  padding: 8px 0;
+}
+
+.passkey-item span {
+  font-weight: 700;
+}
+
+.mfa-login {
+  max-width: 420px;
+}
+
 @media (max-width: 900px) {
   .auth-page {
     grid-template-columns: 1fr;
