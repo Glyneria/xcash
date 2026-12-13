@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
 import './App.css'
 
 const api = '/api/v1'
@@ -15,12 +16,41 @@ async function request(path: string, options: RequestInit = {}) {
     },
   })
   const body = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(body?.detail || body?.title || 'Request failed')
+  if (!response.ok) {
+    const error = new Error(body?.detail || body?.title || 'Request failed') as Error & { status?: number; body?: any }
+    error.status = response.status
+    error.body = body
+    throw error
+  }
   return body
 }
 
 function Peso({ value }: { value: string }) {
   return <span>₱{value}</span>
+}
+
+function base64UrlEncode(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  bytes.forEach(byte => { binary += String.fromCharCode(byte) })
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+}
+
+function base64UrlDecode(value: string) {
+  const normalized = value.replaceAll('-', '+').replaceAll('_', '/')
+  const padded = normalized.padEnd(normalized.length + ((4 - normalized.length % 4) % 4), '=')
+  const binary = atob(padded)
+  return Uint8Array.from(binary, char => char.charCodeAt(0)).buffer
+}
+
+function prepareCredentialOptions(options: any) {
+  return {
+    ...options,
+    challenge: base64UrlDecode(options.challenge),
+    user: options.user ? { ...options.user, id: base64UrlDecode(options.user.id) } : undefined,
+    excludeCredentials: options.excludeCredentials?.map((credential: any) => ({ ...credential, id: base64UrlDecode(credential.id) })),
+    allowCredentials: options.allowCredentials?.map((credential: any) => ({ ...credential, id: base64UrlDecode(credential.id) })),
+  }
 }
 
 function App() {
@@ -33,6 +63,16 @@ function App() {
   const [quote, setQuote] = useState<any>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [page, setPage] = useState<'wallet' | 'profile'>('wallet')
+  const [profile, setProfile] = useState<any>(null)
+  const [mfaStatus, setMfaStatus] = useState(false)
+  const [mfaSecret, setMfaSecret] = useState('')
+  const [mfaUri, setMfaUri] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [passkeys, setPasskeys] = useState<any[]>([])
+  const [passkeyName, setPasskeyName] = useState('My passkey')
+  const [mfaRequired, setMfaRequired] = useState(false)
+  const [loginEmail, setLoginEmail] = useState('')
 
   async function load() {
     try {
@@ -47,6 +87,110 @@ function App() {
   }
 
   useEffect(() => { load() }, [])
+
+  async function loadSecurity() {
+    const me = await request('/auth/me')
+    const mfa = await request('/auth/mfa/status')
+    const passkeyResult = await request('/auth/passkeys')
+    setProfile(me.data)
+    setMfaStatus(mfa.data.enabled)
+    setPasskeys(passkeyResult.data || [])
+  }
+
+  async function openProfile() {
+    setPage('profile')
+    try { await loadSecurity() } catch (e) { setError((e as Error).message) }
+  }
+
+  async function beginMfa() {
+    setError('')
+    try {
+      const result = await request('/auth/mfa/enroll', { method: 'POST' })
+      setMfaSecret(result.data.secret)
+      setMfaUri(result.data.otpauthUri)
+    } catch (e) { setError((e as Error).message) }
+  }
+
+  async function verifyMfa() {
+    setError('')
+    try {
+      await request('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ code: mfaCode }) })
+      setMfaStatus(true); setMfaCode(''); setMfaSecret(''); setMfaUri('')
+    } catch (e) { setError((e as Error).message) }
+  }
+
+  async function disableMfa() {
+    setError('')
+    try {
+      await request('/auth/mfa/disable', { method: 'POST', body: JSON.stringify({ code: mfaCode }) })
+      setMfaStatus(false); setMfaCode('')
+    } catch (e) { setError((e as Error).message) }
+  }
+
+  async function beginPasskeyRegistration() {
+    setError('')
+    try {
+      const result = await request('/auth/passkeys/register/options', { method: 'POST' })
+      const publicKey = prepareCredentialOptions(result.data.options)
+      const credential = await navigator.credentials.create({ publicKey }) as PublicKeyCredential
+      if (!credential) throw new Error('Passkey registration was cancelled')
+      const response = credential.response as AuthenticatorAttestationResponse
+      await request('/auth/passkeys/register/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          challengeId: result.data.challengeId,
+          name: passkeyName,
+          attestation: {
+            id: credential.id,
+            rawId: base64UrlEncode(credential.rawId),
+            type: credential.type,
+            response: {
+              attestationObject: base64UrlEncode(response.attestationObject),
+              clientDataJSON: base64UrlEncode(response.clientDataJSON),
+            },
+          },
+        }),
+      })
+      await loadSecurity()
+    } catch (e) { setError((e as Error).message) }
+  }
+
+  async function deletePasskey(id: string) {
+    setError('')
+    try {
+      await request(`/auth/passkeys/${id}`, { method: 'DELETE' })
+      await loadSecurity()
+    } catch (e) { setError((e as Error).message) }
+  }
+
+  async function loginWithPasskey(email: string) {
+    setError(''); setBusy(true)
+    try {
+      const result = await request('/auth/passkeys/assertion/options', { method: 'POST', body: JSON.stringify({ email: email || null }) })
+      const publicKey = prepareCredentialOptions(result.data.options)
+      const credential = await navigator.credentials.get({ publicKey }) as PublicKeyCredential
+      if (!credential) throw new Error('Passkey login was cancelled')
+      const response = credential.response as AuthenticatorAssertionResponse
+      await request('/auth/passkeys/assertion/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          challengeId: result.data.challengeId,
+          assertion: {
+            id: credential.id,
+            rawId: base64UrlEncode(credential.rawId),
+            type: credential.type,
+            response: {
+              authenticatorData: base64UrlEncode(response.authenticatorData),
+              clientDataJSON: base64UrlEncode(response.clientDataJSON),
+              signature: base64UrlEncode(response.signature),
+              userHandle: response.userHandle ? base64UrlEncode(response.userHandle) : null,
+            },
+          },
+        }),
+      })
+      await load()
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -65,7 +209,11 @@ function App() {
         }) })
       }
       await load()
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+    } catch (e) {
+      const httpError = e as Error & { status?: number }
+      if (httpError.status === 403) setMfaRequired(true)
+      setError(httpError.message)
+    } finally { setBusy(false) }
   }
 
   async function createQuote(event: FormEvent) {
@@ -94,19 +242,35 @@ function App() {
     await request('/auth/logout', { method: 'POST' }); setAuthenticated(false)
   }
 
+  async function verifyLoginMfa(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(''); setBusy(true)
+    try {
+      await request('/auth/mfa/login/verify', { method: 'POST', body: JSON.stringify({ code: mfaCode }) })
+      setMfaRequired(false); setMfaCode(''); await load()
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+
   if (!authenticated) {
     return <main className="auth-page"><section className="brand-panel"><div className="brand-mark">X</div><h1>Xcash</h1><p>Simple money movement.<br/>Protected at every step.</p></section>
       <section className="auth-card"><div className="mobile-brand"><div className="brand-mark">X</div><strong>Xcash</strong></div>
         <h2>{mode === 'login' ? 'Welcome back' : 'Create your wallet'}</h2>
         <p className="subtitle">{mode === 'login' ? 'Sign in to continue' : 'Start with a few basic details'}</p>
-        <form onSubmit={submitAuth}>
-          {mode === 'register' && <><label>Full name<input name="name" required /></label><label>Mobile number<input name="mobile" placeholder="09XXXXXXXXX" required /></label></>}
-          <label>Email address<input name="email" type="email" required /></label>
-          <label>Password<input name="password" type="password" required minLength={10} /></label>
+        {mfaRequired ? <form onSubmit={verifyLoginMfa}>
+          <label>Authenticator code<input value={mfaCode} onChange={e => setMfaCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required /></label>
           {error && <div className="error" role="alert">{error}</div>}
-          <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create wallet'}</button>
-        </form>
-        <button className="text-button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>
+          <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify authenticator'}</button>
+        </form> : <>
+          <form onSubmit={submitAuth}>
+            {mode === 'register' && <><label>Full name<input name="name" required /></label><label>Mobile number<input name="mobile" placeholder="09XXXXXXXXX" required /></label></>}
+            <label>Email address<input name="email" type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} required /></label>
+            <label>Password<input name="password" type="password" required minLength={10} /></label>
+            {error && <div className="error" role="alert">{error}</div>}
+            <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create wallet'}</button>
+          </form>
+          {mode === 'login' && <button className="secondary" type="button" onClick={() => loginWithPasskey(loginEmail)} disabled={busy}>Sign in with a passkey</button>}
+        </>}
+        <button className="text-button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMfaRequired(false) }}>
           {mode === 'login' ? 'New to Xcash? Create an account' : 'Already have an account? Sign in'}
         </button>
       </section></main>
@@ -114,11 +278,14 @@ function App() {
 
   return <main className="app-shell">
     <aside className="sidebar"><div className="brand"><div className="brand-mark">X</div><strong>Xcash</strong></div>
-      <nav><button className="nav-active">⌂ <span>Home</span></button><button>⇄ <span>Send</span></button><button>▤ <span>Transactions</span></button><button>♙ <span>Profile</span></button></nav>
+      <nav><button className={page === 'wallet' ? 'nav-active' : ''} onClick={() => setPage('wallet')}>⌂ <span>Home</span></button><button onClick={() => { setPage('wallet'); setTimeout(() => document.getElementById('send')?.scrollIntoView(), 0) }}>⇄ <span>Send</span></button><button onClick={() => setPage('wallet')}>▤ <span>Transactions</span></button><button className={page === 'profile' ? 'nav-active' : ''} onClick={openProfile}>♙ <span>Profile</span></button></nav>
       <button className="logout" onClick={logout}>↪ <span>Sign out</span></button>
     </aside>
-    <div className="content"><header><div><p className="eyebrow">Good day</p><h1>Your wallet</h1></div><button className="avatar" aria-label="Account">XC</button></header>
-      <section className="wallet-card"><div><p>Available balance</p><h2><Peso value={wallet?.available || '0.00'} /></h2></div><div className="wallet-meta"><span>{wallet?.status}</span><code>{wallet?.walletId}</code></div></section>
+    <div className="content"><header><div><p className="eyebrow">Good day</p><h1>{page === 'profile' ? 'Profile and security' : 'Your wallet'}</h1></div><button className="avatar" onClick={openProfile} aria-label="Open account profile">XC</button></header>
+      {page === 'wallet' && <>
+      <section className="wallet-card">
+        <div><p>Available balance</p><h2><Peso value={wallet?.available || '0.00'} /></h2></div><div className="wallet-meta"><span>{wallet?.status}</span><code>{wallet?.walletId}</code></div>
+      </section>
       <section className="quick-actions"><button onClick={() => document.getElementById('send')?.scrollIntoView()}><b>↗</b><span>Send</span></button><button><b>↓</b><span>Receive</span></button><button><b>＋</b><span>Cash in</span></button><button><b>◎</b><span>Scan QR</span></button><button><b>▦</b><span>Pay bills</span></button></section>
       <div className="main-grid"><section className="panel transactions"><div className="panel-heading"><h2>Recent transactions</h2></div>
         {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.map((item) => <article className="transaction" key={item.id}><div className="transaction-icon">↗</div><div><strong>{item.type}</strong><small>{new Date(item.date).toLocaleString('en-PH')}</small></div><div className="transaction-amount"><strong><Peso value={(item.amountCentavos / 100).toFixed(2)} /></strong><span>{item.status}</span></div></article>)}
@@ -126,7 +293,49 @@ function App() {
       <section className="panel send-panel" id="send"><div className="panel-heading"><h2>Send money</h2></div>
         {quote ? <div className="review"><p>Review transfer</p><dl><div><dt>Recipient</dt><dd>{quote.recipientName}</dd></div><div><dt>Amount</dt><dd><Peso value={quote.amount} /></dd></div><div><dt>Fee</dt><dd><Peso value={quote.fee} /></dd></div><div><dt>Total deducted</dt><dd><Peso value={quote.total} /></dd></div></dl><button className="primary" onClick={confirmTransfer} disabled={busy}>Confirm transfer</button><button className="text-button" onClick={() => setQuote(null)}>Cancel</button></div> :
         <form onSubmit={createQuote}><label>Recipient<input value={recipient} onChange={e => setRecipient(e.target.value)} placeholder="Mobile number or wallet ID" required /></label><label>Amount<input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" required /></label>{error && <div className="error" role="alert">{error}</div>}<button className="primary" disabled={busy}>Review transfer</button></form>}
-      </section></div>
+      </section>
+      </div>
+      </>}
+      {page === 'profile' && <section className="panel profile-panel">
+        <div className="panel-heading"><h2>Profile and security</h2></div>
+        <div className="panel-content"><h3>Account details</h3>
+          <div className="field"><span className="label">Full name</span><span className="value">{profile?.fullName}</span></div>
+          <div className="field"><span className="label">Email address</span><span className="value">{profile?.email}</span></div>
+          <div className="field"><span className="label">Mobile number</span><span className="value">{profile?.mobileNumber}</span></div>
+          <div className="field"><span className="label">Wallet ID</span><span className="value">{profile?.walletId}</span></div>
+        </div>
+        <div className="panel-content"><h3>Security</h3>
+          <div className="field"><span className="label">MFA status</span><span className="value">{mfaStatus ? 'Enabled' : 'Disabled'}</span></div>
+          <div className="field"><span className="label">Passkeys</span><span className="value">{passkeys.length > 0 ? 'Registered' : 'None'}</span></div>
+        </div>
+        <div className="panel-actions">
+          {mfaStatus ? <>
+            <label>Authenticator code for disable<input value={mfaCode} onChange={e => setMfaCode(e.target.value)} inputMode="numeric" /></label>
+            <button className="text-button" onClick={disableMfa} disabled={busy}>Disable MFA</button>
+          </> : <button className="primary" onClick={beginMfa} disabled={busy}>Enable MFA</button>}
+          <label>Passkey name<input value={passkeyName} onChange={e => setPasskeyName(e.target.value)} /></label>
+          <button className="primary" onClick={beginPasskeyRegistration} disabled={busy}>Register passkey</button>
+        </div>
+        {mfaSecret && <div className="mfa-setup"><p>Scan this QR code with your authenticator app to set up MFA:</p>
+          <QRCodeSVG value={mfaUri} /><p>Or enter the secret key manually:</p><code>{mfaSecret}</code>
+          <label>Authenticator code<input value={mfaCode} onChange={e => setMfaCode(e.target.value)} inputMode="numeric" /></label>
+          <button className="primary" onClick={verifyMfa} disabled={busy}>Verify and enable MFA</button>
+          <button className="text-button" onClick={() => { setMfaSecret(''); setMfaUri('') }}>Cancel</button>
+        </div>}
+        {passkeys.length > 0 && <div className="passkey-list"><h3>Your passkeys</h3>
+          {passkeys.map((passkey) => <div className="passkey-item" key={passkey.id}><span>{passkey.name}</span>
+            <button className="text-button" onClick={() => deletePasskey(passkey.id)} disabled={busy}>Remove</button>
+          </div>)}
+        </div>}
+      </section>}
+      {mfaRequired && <div className="mfa-login"><h2>Two-factor authentication</h2>
+        <p>Enter the code from your authenticator app to continue.</p>
+        <form onSubmit={verifyLoginMfa}><label>Authentication code<input value={mfaCode} onChange={e => setMfaCode(e.target.value)} required /></label>
+          {error && <div className="error" role="alert">{error}</div>}
+          <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify code'}</button>
+        </form>
+        <button className="text-button" onClick={() => setMfaRequired(false)}>Cancel</button>
+      </div>}
     </div>
   </main>
 }

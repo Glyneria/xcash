@@ -1,3 +1,4 @@
+using Fido2NetLib;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,13 @@ builder.Services.AddOpenApi();
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
     policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddScoped<ITransferService, TransferService>();
+builder.Services.AddSingleton(new Fido2(new Fido2Configuration
+{
+    RPID = "localhost",
+    RPName = "Xcash",
+    Origins = new HashSet<string> { "http://localhost:5173", "http://localhost:5000" },
+    Timeout = 60000
+}));
 
 var app = builder.Build();
 

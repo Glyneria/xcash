@@ -79,8 +79,22 @@ public sealed class AuthController(
     [AllowAnonymous]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        var result = await signIn.PasswordSignInAsync(request.Email.Trim().ToLowerInvariant(), request.Password, false, true);
+        var email = request.Email.Trim().ToLowerInvariant();
+        var user = await users.FindByEmailAsync(email);
+        if (user is null) return Unauthorized(new { errorCode = "INVALID_CREDENTIALS", title = "Login failed" });
+
+        var result = await signIn.CheckPasswordSignInAsync(user, request.Password, true);
+        if (result.RequiresTwoFactor)
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                errorCode = "MFA_REQUIRED",
+                title = "Authenticator verification required",
+                detail = "Enter the code from your authenticator application.",
+                traceId = HttpContext.TraceIdentifier
+            });
         if (!result.Succeeded) return Unauthorized(new { errorCode = "INVALID_CREDENTIALS", title = "Login failed" });
+
+        await signIn.SignInAsync(user, isPersistent: false);
         return Ok(new ApiResult<object>(true, new { authenticated = true }, HttpContext.TraceIdentifier));
     }
 
@@ -103,5 +117,72 @@ public sealed class AuthController(
         {
             user.Id, user.Email, customer.FullName, customer.MobileNumber, customer.WalletId, customer.AccountStatus
         }, HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet("mfa/status")]
+    [Authorize]
+    public async Task<IActionResult> MfaStatus()
+    {
+        var user = await users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+        var enabled = await users.GetTwoFactorEnabledAsync(user);
+        return Ok(new ApiResult<object>(true, new { enabled }, HttpContext.TraceIdentifier));
+    }
+
+    [HttpPost("mfa/enroll")]
+    [Authorize]
+    public async Task<IActionResult> MfaEnroll()
+    {
+        var user = await users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+        var secret = await users.GetAuthenticatorKeyAsync(user);
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            await users.ResetAuthenticatorKeyAsync(user);
+            secret = await users.GetAuthenticatorKeyAsync(user);
+        }
+
+        var email = Uri.EscapeDataString(user.Email ?? user.UserName ?? user.Id);
+        var encodedSecret = Uri.EscapeDataString(secret!);
+        var otpauthUri = $"otpauth://totp/Xcash:{email}?secret={encodedSecret}&issuer=Xcash&digits=6&period=30";
+        return Ok(new ApiResult<object>(true, new { secret, otpauthUri }, HttpContext.TraceIdentifier));
+    }
+
+    [HttpPost("mfa/verify")]
+    [Authorize]
+    public async Task<IActionResult> MfaVerify(MfaVerifyRequest request)
+    {
+        var user = await users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+        var valid = await users.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, request.Code.Trim());
+        if (!valid) return Unauthorized(new { errorCode = "INVALID_MFA_CODE", title = "Invalid authenticator code" });
+
+        await users.SetTwoFactorEnabledAsync(user, true);
+        await users.UpdateAsync(user);
+        return Ok(new ApiResult<object>(true, new { enabled = true }, HttpContext.TraceIdentifier));
+    }
+
+    [HttpPost("mfa/login/verify")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MfaLoginVerify(MfaVerifyRequest request)
+    {
+        var result = await signIn.TwoFactorAuthenticatorSignInAsync(request.Code.Trim(), false, false);
+        if (!result.Succeeded) return Unauthorized(new { errorCode = "INVALID_MFA_CODE", title = "Invalid authenticator code" });
+        return Ok(new ApiResult<object>(true, new { authenticated = true }, HttpContext.TraceIdentifier));
+    }
+
+    [HttpPost("mfa/disable")]
+    [Authorize]
+    public async Task<IActionResult> MfaDisable(MfaVerifyRequest request)
+    {
+        var user = await users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+        var valid = await users.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, request.Code.Trim());
+        if (!valid) return Unauthorized(new { errorCode = "INVALID_MFA_CODE", title = "Invalid authenticator code" });
+
+        await users.SetTwoFactorEnabledAsync(user, false);
+        await users.ResetAuthenticatorKeyAsync(user);
+        await users.UpdateAsync(user);
+        return Ok(new ApiResult<object>(true, new { enabled = false }, HttpContext.TraceIdentifier));
     }
 }
