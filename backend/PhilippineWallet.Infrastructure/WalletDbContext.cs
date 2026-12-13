@@ -15,6 +15,8 @@ public sealed class WalletDbContext(DbContextOptions<WalletDbContext> options) :
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<TransferQuote> TransferQuotes => Set<TransferQuote>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PasskeyCredential> PasskeyCredentials => Set<PasskeyCredential>();
+    public DbSet<PasskeyChallenge> PasskeyChallenges => Set<PasskeyChallenge>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -87,6 +89,20 @@ public sealed class WalletDbContext(DbContextOptions<WalletDbContext> options) :
         {
             e.ToTable("AuditLogs", "audit");
             e.HasKey(x => x.Id);
+        });
+        b.Entity<PasskeyCredential>(e =>
+        {
+            e.ToTable("PasskeyCredentials", "auth");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.CredentialId).IsUnique();
+            e.HasIndex(x => x.UserId);
+        });
+        b.Entity<PasskeyChallenge>(e =>
+        {
+            e.ToTable("PasskeyChallenges", "auth");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Challenge);
+            e.HasIndex(x => x.UserId);
         });
     }
 }

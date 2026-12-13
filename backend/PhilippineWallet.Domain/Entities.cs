@@ -90,3 +90,27 @@ public sealed class AuditLog
     public string Outcome { get; set; } = default!;
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
+
+public sealed class PasskeyCredential
+{
+    public Guid Id { get; set; }
+    public string UserId { get; set; } = default!;
+    public string CredentialId { get; set; } = default!;
+    public byte[] PublicKey { get; set; } = [];
+    public uint SignCounter { get; set; }
+    public string? Name { get; set; }
+    public bool Revoked { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset? LastUsedAtUtc { get; set; }
+}
+
+public sealed class PasskeyChallenge
+{
+    public Guid Id { get; set; }
+    public string? UserId { get; set; }
+    public string Purpose { get; set; } = default!;
+    public string Challenge { get; set; } = default!;
+    public string OriginalOptionsJson { get; set; } = default!;
+    public DateTimeOffset ExpiresAtUtc { get; set; }
+    public bool Used { get; set; }
+}
