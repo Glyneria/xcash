@@ -63,7 +63,7 @@ function App() {
   const [quote, setQuote] = useState<any>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [page, setPage] = useState<'wallet' | 'profile'>('wallet')
+  const [page, setPage] = useState<'wallet' | 'send' | 'transactions' | 'profile'>('wallet')
   const [profile, setProfile] = useState<any>(null)
   const [mfaStatus, setMfaStatus] = useState(false)
   const [mfaSecret, setMfaSecret] = useState('')
@@ -278,24 +278,26 @@ function App() {
 
   return <main className="app-shell">
     <aside className="sidebar"><div className="brand"><div className="brand-mark">X</div><strong>Xcash</strong></div>
-      <nav><button className={page === 'wallet' ? 'nav-active' : ''} onClick={() => setPage('wallet')}>⌂ <span>Home</span></button><button onClick={() => { setPage('wallet'); setTimeout(() => document.getElementById('send')?.scrollIntoView(), 0) }}>⇄ <span>Send</span></button><button onClick={() => setPage('wallet')}>▤ <span>Transactions</span></button><button className={page === 'profile' ? 'nav-active' : ''} onClick={openProfile}>♙ <span>Profile</span></button></nav>
+      <nav><button className={page === 'wallet' ? 'nav-active' : ''} onClick={() => setPage('wallet')}>⌂ <span>Home</span></button><button className={page === 'send' ? 'nav-active' : ''} onClick={() => setPage('send')}>⇄ <span>Send</span></button><button className={page === 'transactions' ? 'nav-active' : ''} onClick={() => setPage('transactions')}>▤ <span>Transactions</span></button><button className={page === 'profile' ? 'nav-active' : ''} onClick={openProfile}>♙ <span>Profile</span></button></nav>
       <button className="logout" onClick={logout}>↪ <span>Sign out</span></button>
     </aside>
-    <div className="content"><header><div><p className="eyebrow">Good day</p><h1>{page === 'profile' ? 'Profile and security' : 'Your wallet'}</h1></div><button className="avatar" onClick={openProfile} aria-label="Open account profile">XC</button></header>
+    <div className="content"><header><div><p className="eyebrow">Good day</p><h1>{page === 'profile' ? 'Profile and security' : page === 'send' ? 'Send money' : page === 'transactions' ? 'Transactions' : 'Your wallet'}</h1></div><button className="avatar" onClick={openProfile} aria-label="Open account profile">XC</button></header>
       {page === 'wallet' && <>
       <section className="wallet-card">
         <div><p>Available balance</p><h2><Peso value={wallet?.available || '0.00'} /></h2></div><div className="wallet-meta"><span>{wallet?.status}</span><code>{wallet?.walletId}</code></div>
       </section>
-      <section className="quick-actions"><button onClick={() => document.getElementById('send')?.scrollIntoView()}><b>↗</b><span>Send</span></button><button><b>↓</b><span>Receive</span></button><button><b>＋</b><span>Cash in</span></button><button><b>◎</b><span>Scan QR</span></button><button><b>▦</b><span>Pay bills</span></button></section>
-      <div className="main-grid"><section className="panel transactions"><div className="panel-heading"><h2>Recent transactions</h2></div>
-        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.map((item) => <article className="transaction" key={item.id}><div className="transaction-icon">↗</div><div><strong>{item.type}</strong><small>{new Date(item.date).toLocaleString('en-PH')}</small></div><div className="transaction-amount"><strong><Peso value={(item.amountCentavos / 100).toFixed(2)} /></strong><span>{item.status}</span></div></article>)}
+      <section className="quick-actions"><button onClick={() => setPage('send')}><b>↗</b><span>Send</span></button><button><b>↓</b><span>Receive</span></button><button><b>＋</b><span>Cash in</span></button></section>
+      <section className="panel transactions"><div className="panel-heading panel-heading-action"><h2>Recent transactions</h2><button className="panel-link" onClick={() => setPage('transactions')}>View all</button></div>
+        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.slice(0, 5).map((item) => <article className="transaction" key={item.id}><div className="transaction-icon">↗</div><div><strong>{item.type}</strong><small>{new Date(item.date).toLocaleString('en-PH')}</small></div><div className="transaction-amount"><strong><Peso value={(item.amountCentavos / 100).toFixed(2)} /></strong><span>{item.status}</span></div></article>)}
       </section>
-      <section className="panel send-panel" id="send"><div className="panel-heading"><h2>Send money</h2></div>
+      </>}
+      {page === 'send' && <section className="panel send-panel"><div className="panel-heading"><h2>Send money</h2></div>
         {quote ? <div className="review"><p>Review transfer</p><dl><div><dt>Recipient</dt><dd>{quote.recipientName}</dd></div><div><dt>Amount</dt><dd><Peso value={quote.amount} /></dd></div><div><dt>Fee</dt><dd><Peso value={quote.fee} /></dd></div><div><dt>Total deducted</dt><dd><Peso value={quote.total} /></dd></div></dl><button className="primary" onClick={confirmTransfer} disabled={busy}>Confirm transfer</button><button className="text-button" onClick={() => setQuote(null)}>Cancel</button></div> :
         <form onSubmit={createQuote}><label>Recipient<input value={recipient} onChange={e => setRecipient(e.target.value)} placeholder="Mobile number or wallet ID" required /></label><label>Amount<input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" required /></label>{error && <div className="error" role="alert">{error}</div>}<button className="primary" disabled={busy}>Review transfer</button></form>}
-      </section>
-      </div>
-      </>}
+      </section>}
+      {page === 'transactions' && <section className="panel transactions full-transactions"><div className="panel-heading"><h2>Full transaction history</h2></div>
+        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.map((item) => <article className="transaction" key={item.id}><div className="transaction-icon">↗</div><div><strong>{item.type}</strong><small>{new Date(item.date).toLocaleString('en-PH')}</small></div><div className="transaction-amount"><strong><Peso value={(item.amountCentavos / 100).toFixed(2)} /></strong><span>{item.status}</span></div></article>)}
+      </section>}
       {page === 'profile' && <section className="panel profile-panel">
         <div className="panel-heading"><h2>Profile and security</h2></div>
         <div className="panel-content"><h3>Account details</h3>
