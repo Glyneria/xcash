@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import './App.css'
@@ -73,6 +73,7 @@ function App() {
   const [passkeyName, setPasskeyName] = useState('My passkey')
   const [mfaRequired, setMfaRequired] = useState(false)
   const [loginEmail, setLoginEmail] = useState('')
+  const confirmationKey = useRef<{ quoteId: string; key: string } | null>(null)
 
   async function load() {
     try {
@@ -81,8 +82,15 @@ function App() {
       setWallet(walletResult.data)
       setTransactions(transactionResult.data || [])
       setAuthenticated(true)
-    } catch {
-      setAuthenticated(false)
+      setError('')
+    } catch (e) {
+      const status = (e as Error & { status?: number }).status
+      if (status === 401) {
+        setAuthenticated(false)
+        setWallet(null); setTransactions([]); setProfile(null); setPasskeys([])
+      } else {
+        setError((e as Error).message)
+      }
     }
   }
 
@@ -188,6 +196,7 @@ function App() {
           },
         }),
       })
+      setAuthenticated(true)
       await load()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
@@ -208,6 +217,7 @@ function App() {
           email: form.get('email'), password: form.get('password'),
         }) })
       }
+      setAuthenticated(true)
       await load()
     } catch (e) {
       const httpError = e as Error & { status?: number }
@@ -221,6 +231,7 @@ function App() {
     setError(''); setBusy(true)
     try {
       const result = await request('/transfers/quotes', { method: 'POST', body: JSON.stringify({ recipient, amount }) })
+      confirmationKey.current = null
       setQuote(result.data)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
@@ -228,18 +239,28 @@ function App() {
   async function confirmTransfer() {
     setError(''); setBusy(true)
     try {
-      const key = crypto.randomUUID()
+      const quoteId = quote?.quoteId as string | undefined
+      if (!quoteId) throw new Error('Create a transfer quote before confirming')
+      let pendingConfirmation = confirmationKey.current
+      if (!pendingConfirmation || pendingConfirmation.quoteId !== quoteId) {
+        pendingConfirmation = { quoteId, key: crypto.randomUUID() }
+        confirmationKey.current = pendingConfirmation
+      }
       await request('/transfers', {
         method: 'POST',
-        headers: { 'Idempotency-Key': key },
-        body: JSON.stringify({ quoteId: quote.quoteId, description: 'Wallet transfer' }),
+        headers: { 'Idempotency-Key': pendingConfirmation.key },
+        body: JSON.stringify({ quoteId, description: 'Wallet transfer' }),
       })
+      confirmationKey.current = null
       setQuote(null); setRecipient(''); setAmount(''); await load()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
   async function logout() {
-    await request('/auth/logout', { method: 'POST' }); setAuthenticated(false)
+    await request('/auth/logout', { method: 'POST' })
+    setAuthenticated(false); setWallet(null); setTransactions([]); setProfile(null); setPasskeys([])
+    setQuote(null); setRecipient(''); setAmount(''); setMfaSecret(''); setMfaUri(''); setMfaCode('')
+    confirmationKey.current = null
   }
 
   async function verifyLoginMfa(event: FormEvent<HTMLFormElement>) {
@@ -247,7 +268,7 @@ function App() {
     setError(''); setBusy(true)
     try {
       await request('/auth/mfa/login/verify', { method: 'POST', body: JSON.stringify({ code: mfaCode }) })
-      setMfaRequired(false); setMfaCode(''); await load()
+      setMfaRequired(false); setMfaCode(''); setAuthenticated(true); await load()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -292,7 +313,7 @@ function App() {
       </section>
       </>}
       {page === 'send' && <section className="panel send-panel"><div className="panel-heading"><h2>Send money</h2></div>
-        {quote ? <div className="review"><p>Review transfer</p><dl><div><dt>Recipient</dt><dd>{quote.recipientName}</dd></div><div><dt>Amount</dt><dd><Peso value={quote.amount} /></dd></div><div><dt>Fee</dt><dd><Peso value={quote.fee} /></dd></div><div><dt>Total deducted</dt><dd><Peso value={quote.total} /></dd></div></dl><button className="primary" onClick={confirmTransfer} disabled={busy}>Confirm transfer</button><button className="text-button" onClick={() => setQuote(null)}>Cancel</button></div> :
+        {quote ? <div className="review"><p>Review transfer</p><dl><div><dt>Recipient</dt><dd>{quote.recipientName}</dd></div><div><dt>Amount</dt><dd><Peso value={quote.amount} /></dd></div><div><dt>Fee</dt><dd><Peso value={quote.fee} /></dd></div><div><dt>Total deducted</dt><dd><Peso value={quote.total} /></dd></div></dl>{error && <div className="error" role="alert">{error}</div>}<button className="primary" onClick={confirmTransfer} disabled={busy}>Confirm transfer</button><button className="text-button" onClick={() => { setQuote(null); setError(''); confirmationKey.current = null }}>Cancel</button></div> :
         <form onSubmit={createQuote}><label>Recipient<input value={recipient} onChange={e => setRecipient(e.target.value)} placeholder="Mobile number or wallet ID" required /></label><label>Amount<input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" required /></label>{error && <div className="error" role="alert">{error}</div>}<button className="primary" disabled={busy}>Review transfer</button></form>}
       </section>}
       {page === 'transactions' && <section className="panel transactions full-transactions"><div className="panel-heading"><h2>Full transaction history</h2></div>

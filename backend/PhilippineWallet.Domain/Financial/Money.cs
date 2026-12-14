@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace PhilippineWallet.Domain.Financial;
 
 public readonly record struct Money
@@ -19,14 +21,14 @@ public readonly record struct Money
         value = value.Trim();
 
         var parts = value.Split('.');
-        if (parts.Length > 2 || parts[0].Length == 0) return false;
-        if (!long.TryParse(parts[0], out var pesos) || pesos < 0) return false;
+        if (parts.Length > 2 || !HasOnlyAsciiDigits(parts[0])) return false;
+        if (!long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var pesos)) return false;
 
         var cents = 0L;
         if (parts.Length == 2)
         {
-            if (parts[1].Length is < 1 or > 2) return false;
-            if (!long.TryParse(parts[1].PadRight(2, '0'), out cents)) return false;
+            if (parts[1].Length is < 1 or > 2 || !HasOnlyAsciiDigits(parts[1])) return false;
+            if (!long.TryParse(parts[1].PadRight(2, '0'), NumberStyles.None, CultureInfo.InvariantCulture, out cents)) return false;
         }
 
         if (pesos > (long.MaxValue - cents) / 100) return false;
@@ -34,5 +36,9 @@ public readonly record struct Money
         return money.Centavos > 0;
     }
 
-    public override string ToString() => $"{Centavos / 100}.{(Centavos % 100):00}";
+    private static bool HasOnlyAsciiDigits(string value) =>
+        value.Length > 0 && value.All(char.IsAsciiDigit);
+
+    public override string ToString() =>
+        $"{Centavos / 100}.{(Centavos % 100).ToString("D2", CultureInfo.InvariantCulture)}";
 }
