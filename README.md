@@ -58,7 +58,7 @@ Then build and start SQL Server, the API, and the frontend together:
 docker compose up --build -d
 ```
 
-Open `http://localhost:8080`. The API applies database migrations automatically at startup. To inspect startup output:
+Open `http://localhost:8080`. SQL Server is published for host tools on `localhost,14330`. The API applies database migrations automatically at startup. To inspect startup output:
 
 ```powershell
 docker compose logs -f
