@@ -43,6 +43,35 @@ npm run dev
 
 Open `http://localhost:5173`.
 
+## Run the entire app in Docker
+
+Requirements: Docker Desktop with several GB of free disk space. From the repository root, create a local environment file and set a strong development-only SQL Server password in it:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Then build and start SQL Server, the API, and the frontend together:
+
+```powershell
+docker compose up --build -d
+```
+
+Open `http://localhost:8080`. The API applies database migrations automatically at startup. To inspect startup output:
+
+```powershell
+docker compose logs -f
+```
+
+Stop the app without deleting the database volume:
+
+```powershell
+docker compose down
+```
+
+The local `.env` file contains the database password and should not be committed.
+
 ## Build
 
 ```powershell

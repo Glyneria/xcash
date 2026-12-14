@@ -39,13 +39,13 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
-    policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+    policy.WithOrigins("http://localhost:5173", "http://localhost:8080").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddScoped<ITransferService, TransferService>();
 builder.Services.AddSingleton(new Fido2(new Fido2Configuration
 {
     RPID = "localhost",
     RPName = "Xcash",
-    Origins = new HashSet<string> { "http://localhost:5173", "http://localhost:5000" },
+    Origins = new HashSet<string> { "http://localhost:5173", "http://localhost:5000", "http://localhost:8080" },
     Timeout = 60000
 }));
 

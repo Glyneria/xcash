@@ -40,7 +40,7 @@ public sealed class WalletController(UserManager<IdentityUser> users, WalletDbCo
         if (user is null) return Unauthorized();
         var items = await db.WalletTransactions
             .Where(x => x.SenderCustomerId == user.Id || x.RecipientCustomerId == user.Id)
-            .OrderByDescending(x => x.CreatedAtUtc).Take(100)
+            .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new
             {
                 x.Id, x.ReferenceNumber, x.Type, x.AmountCentavos, x.FeeCentavos, x.Status,
