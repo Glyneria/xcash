@@ -63,6 +63,7 @@ public sealed class PasskeyController(
             ExcludeCredentials = descriptors,
             AuthenticatorSelection = new AuthenticatorSelection
             {
+                ResidentKey = ResidentKeyRequirement.Required,
                 UserVerification = UserVerificationRequirement.Required
             },
             AttestationPreference = AttestationConveyancePreference.None
@@ -100,6 +101,13 @@ public sealed class PasskeyController(
         if (challenge is null || challenge.Used || challenge.UserId != user.Id || challenge.Purpose != "registration" || challenge.ExpiresAtUtc <= DateTimeOffset.UtcNow)
             return BadRequest(new { errorCode = "INVALID_OR_EXPIRED_PASSKEY_CHALLENGE", title = "Passkey challenge expired" });
 
+        var consumed = await db.PasskeyChallenges
+            .Where(x => x.Id == challengeId && x.UserId == user.Id && x.Purpose == "registration"
+                && !x.Used && x.ExpiresAtUtc > DateTimeOffset.UtcNow)
+            .ExecuteUpdateAsync(updates => updates.SetProperty(x => x.Used, true));
+        if (consumed != 1)
+            return BadRequest(new { errorCode = "INVALID_OR_EXPIRED_PASSKEY_CHALLENGE", title = "Passkey challenge expired" });
+
         var originalOptions = JsonSerializer.Deserialize<CredentialCreateOptions>(challenge.OriginalOptionsJson);
         var attestation = JsonSerializer.Deserialize<AuthenticatorAttestationRawResponse>(request.Attestation.GetRawText());
         if (originalOptions is null || attestation is null)
@@ -126,7 +134,6 @@ public sealed class PasskeyController(
                 Name = string.IsNullOrWhiteSpace(request.Name) ? "Passkey" : request.Name.Trim(),
                 CreatedAtUtc = DateTimeOffset.UtcNow
             });
-            challenge.Used = true;
             await db.SaveChangesAsync();
 
             return Ok(new ApiResult<object>(true, new { credentialId, name = request.Name }, HttpContext.TraceIdentifier));
@@ -155,31 +162,22 @@ public sealed class PasskeyController(
     public async Task<IActionResult> AssertionOptions(PasskeyChallengeRequest request)
     {
         IdentityUser? user = null;
-        List<PublicKeyCredentialDescriptor> descriptors = [];
-
-        if (!string.IsNullOrWhiteSpace(request.Email))
-        {
-            user = await users.FindByEmailAsync(request.Email.Trim().ToLowerInvariant());
-            if (user is null) return NotFound(new { errorCode = "ACCOUNT_NOT_FOUND", title = "Account not found" });
-            var credentialIds = await db.PasskeyCredentials
-                .Where(x => x.UserId == user.Id && !x.Revoked)
-                .Select(x => x.CredentialId)
-                .ToListAsync();
-            descriptors = credentialIds
-                .Select(id => new PublicKeyCredentialDescriptor(WebEncoders.Base64UrlDecode(id)))
-                .ToList();
-        }
+        var emailProvided = !string.IsNullOrWhiteSpace(request.Email);
+        if (emailProvided)
+            user = await users.FindByEmailAsync(request.Email!.Trim().ToLowerInvariant());
 
         var options = fido2.GetAssertionOptions(new GetAssertionOptionsParams
         {
-            AllowedCredentials = descriptors,
+            // Discoverable credentials keep this response independent of whether
+            // the submitted email exists or has any registered passkeys.
+            AllowedCredentials = [],
             UserVerification = UserVerificationRequirement.Required
         });
 
         var challenge = new PasskeyChallenge
         {
             Id = Guid.NewGuid(),
-            UserId = user?.Id,
+            UserId = user?.Id ?? (emailProvided ? string.Empty : null),
             Purpose = "assertion",
             Challenge = Convert.ToHexString(options.Challenge),
             OriginalOptionsJson = JsonSerializer.Serialize(options),
@@ -216,6 +214,14 @@ public sealed class PasskeyController(
         if (user is null)
             return Unauthorized(new { errorCode = "PASSKEY_USER_NOT_FOUND", title = "Account not found" });
 
+        var consumed = await db.PasskeyChallenges
+            .Where(x => x.Id == challengeId && x.Purpose == "assertion" && !x.Used
+                && x.ExpiresAtUtc > DateTimeOffset.UtcNow
+                && (x.UserId == null || x.UserId == credential.UserId))
+            .ExecuteUpdateAsync(updates => updates.SetProperty(x => x.Used, true));
+        if (consumed != 1)
+            return BadRequest(new { errorCode = "INVALID_OR_EXPIRED_PASSKEY_CHALLENGE", title = "Passkey challenge expired" });
+
         try
         {
             var result = await fido2.MakeAssertionAsync(new MakeAssertionParams
@@ -236,7 +242,6 @@ public sealed class PasskeyController(
 
             credential.SignCounter = result.SignCount;
             credential.LastUsedAtUtc = DateTimeOffset.UtcNow;
-            challenge.Used = true;
             await db.SaveChangesAsync();
             await signIn.SignInAsync(user, isPersistent: false);
 

@@ -29,6 +29,7 @@ public sealed class LedgerAccount
 public sealed class JournalEntry
 {
     public Guid Id { get; set; }
+    public Guid? IdempotencyRecordId { get; set; }
     public string ReferenceNumber { get; set; } = default!;
     public string OriginatingRequestId { get; set; } = default!;
     public string Status { get; set; } = "Posted";
@@ -48,6 +49,7 @@ public sealed class JournalLine
 public sealed class WalletTransaction
 {
     public Guid Id { get; set; }
+    public Guid? TransferQuoteId { get; set; }
     public string ReferenceNumber { get; set; } = default!;
     public string SenderCustomerId { get; set; } = default!;
     public string RecipientCustomerId { get; set; } = default!;

@@ -23,6 +23,7 @@ public sealed class AuthController(
         if (await db.CustomerProfiles.AnyAsync(x => x.MobileNumber == normalizedMobile))
             return Conflict(new { errorCode = "DUPLICATE_CUSTOMER" });
 
+        await using var walletTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var user = new IdentityUser { UserName = request.Email.Trim().ToLowerInvariant(), Email = request.Email.Trim().ToLowerInvariant() };
         var created = await users.CreateAsync(user, request.Password);
         if (!created.Succeeded) return BadRequest(new { errorCode = "VALIDATION_FAILED", detail = created.Errors.Select(x => x.Description) });
@@ -33,7 +34,6 @@ public sealed class AuthController(
             WalletId = $"PW-{Random.Shared.Next(10000000, 99999999)}", FullName = request.FullName.Trim()
         };
         var wallet = new Wallet { Id = Guid.NewGuid(), CustomerId = user.Id };
-        await using var walletTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
         db.CustomerProfiles.Add(customer);
         db.Wallets.Add(wallet);
@@ -83,7 +83,7 @@ public sealed class AuthController(
         var user = await users.FindByEmailAsync(email);
         if (user is null) return Unauthorized(new { errorCode = "INVALID_CREDENTIALS", title = "Login failed" });
 
-        var result = await signIn.CheckPasswordSignInAsync(user, request.Password, true);
+        var result = await signIn.PasswordSignInAsync(email, request.Password, isPersistent: false, lockoutOnFailure: true);
         if (result.RequiresTwoFactor)
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
@@ -94,7 +94,6 @@ public sealed class AuthController(
             });
         if (!result.Succeeded) return Unauthorized(new { errorCode = "INVALID_CREDENTIALS", title = "Login failed" });
 
-        await signIn.SignInAsync(user, isPersistent: false);
         return Ok(new ApiResult<object>(true, new { authenticated = true }, HttpContext.TraceIdentifier));
     }
 
@@ -135,12 +134,17 @@ public sealed class AuthController(
     {
         var user = await users.GetUserAsync(User);
         if (user is null) return Unauthorized();
+        if (await users.GetTwoFactorEnabledAsync(user))
+            return Conflict(new { errorCode = "MFA_ALREADY_ENABLED", title = "Authenticator is already enabled" });
+
+        var reset = await users.ResetAuthenticatorKeyAsync(user);
+        if (!reset.Succeeded)
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                new { errorCode = "MFA_SETUP_FAILED", title = "Could not start authenticator setup" });
         var secret = await users.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrWhiteSpace(secret))
-        {
-            await users.ResetAuthenticatorKeyAsync(user);
-            secret = await users.GetAuthenticatorKeyAsync(user);
-        }
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                new { errorCode = "MFA_SETUP_FAILED", title = "Could not start authenticator setup" });
 
         var email = Uri.EscapeDataString(user.Email ?? user.UserName ?? user.Id);
         var encodedSecret = Uri.EscapeDataString(secret!);

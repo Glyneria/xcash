@@ -44,6 +44,29 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
 
     public async Task<TransferExecutionResult> ExecuteAsync(string customerId, string idempotencyKey, TransferRequest request)
     {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await ExecuteOnceAsync(customerId, idempotencyKey, request);
+            }
+            catch (Exception exception) when (attempt < 3 &&
+                (exception is ReservationConcurrencyException || IsDeadlock(exception)))
+            {
+                // The attempt transaction has been disposed. Start over with a clean
+                // tracker so the idempotency key, quote use, and both balances are re-read.
+                db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateException exception) when (IsDuplicateIndex(exception, "IX_WalletTransactions_TransferQuoteId"))
+            {
+                db.ChangeTracker.Clear();
+                throw new TransferServiceException("QUOTE_ALREADY_USED", "This transfer quote has already been used");
+            }
+        }
+    }
+
+    private async Task<TransferExecutionResult> ExecuteOnceAsync(string customerId, string idempotencyKey, TransferRequest request)
+    {
         var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request)));
         var hash = Convert.ToHexString(hashBytes);
 
@@ -82,7 +105,16 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
         db.IdempotencyRecords.Add(idempotency);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            await transaction.RollbackAsync();
+            db.ChangeTracker.Clear();
+            throw new ReservationConcurrencyException(exception);
+        }
 
         if (!Guid.TryParse(request.QuoteId, out var quoteId))
             throw new TransferServiceException("INVALID_QUOTE", "Invalid quote");
@@ -90,13 +122,22 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
         var quote = await db.TransferQuotes.SingleOrDefaultAsync(x => x.Id == quoteId && x.CustomerId == customerId);
         if (quote is null || quote.ExpiresAtUtc <= DateTimeOffset.UtcNow)
             throw new TransferServiceException("INVALID_OR_EXPIRED_QUOTE", "Quote is invalid or expired");
+        if (await db.WalletTransactions.AnyAsync(x => x.TransferQuoteId == quote.Id))
+            throw new TransferServiceException("QUOTE_ALREADY_USED", "This transfer quote has already been used");
 
-        var senderWallet = await db.Wallets
-            .FromSql($"SELECT * FROM wallet.Wallets WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId = {customerId}")
+        // Always acquire the two wallet locks in the same order. Opposite-direction
+        // transfers would otherwise lock sender first and deadlock each other.
+        var lockOrder = new[] { customerId, quote.RecipientCustomerId }
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var firstWallet = await db.Wallets
+            .FromSql($"SELECT * FROM wallet.Wallets WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId = {lockOrder[0]}")
             .SingleAsync();
-        var recipientWallet = await db.Wallets
-            .FromSql($"SELECT * FROM wallet.Wallets WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId = {quote.RecipientCustomerId}")
+        var secondWallet = await db.Wallets
+            .FromSql($"SELECT * FROM wallet.Wallets WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId = {lockOrder[1]}")
             .SingleAsync();
+        var senderWallet = firstWallet.CustomerId == customerId ? firstWallet : secondWallet;
+        var recipientWallet = firstWallet.CustomerId == customerId ? secondWallet : firstWallet;
 
         var senderAccount = await db.LedgerAccounts.SingleAsync(x => x.WalletId == senderWallet.Id);
         var recipientAccount = await db.LedgerAccounts.SingleAsync(x => x.WalletId == recipientWallet.Id);
@@ -111,7 +152,7 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
         var reference = $"XCS-{DateTimeOffset.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..31].ToUpperInvariant();
         var journal = new JournalEntry
         {
-            Id = Guid.NewGuid(), ReferenceNumber = reference,
+            Id = Guid.NewGuid(), IdempotencyRecordId = idempotency.Id, ReferenceNumber = reference,
             OriginatingRequestId = idempotencyKey, PostedAtUtc = DateTimeOffset.UtcNow
         };
         db.JournalEntries.Add(journal);
@@ -121,7 +162,7 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
 
         var walletTransaction = new WalletTransaction
         {
-            Id = Guid.NewGuid(), ReferenceNumber = reference, SenderCustomerId = customerId,
+            Id = Guid.NewGuid(), TransferQuoteId = quote.Id, ReferenceNumber = reference, SenderCustomerId = customerId,
             RecipientCustomerId = quote.RecipientCustomerId, AmountCentavos = quote.AmountCentavos,
             FeeCentavos = quote.FeeCentavos, Status = "Completed", Type = "Send Money",
             Description = request.Description, JournalEntryId = journal.Id,
@@ -158,4 +199,25 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
         value = default;
         return false;
     }
+
+    private static bool IsDeadlock(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException!)
+            if (current is Microsoft.Data.SqlClient.SqlException sql && sql.Number == 1205)
+                return true;
+        return false;
+    }
+
+    private static bool IsDuplicateIndex(DbUpdateException exception, string indexName)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is Microsoft.Data.SqlClient.SqlException sql
+                && sql.Errors.Cast<Microsoft.Data.SqlClient.SqlError>().Any(error => error.Number is 2601 or 2627)
+                && sql.Message.Contains(indexName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    private sealed class ReservationConcurrencyException(Exception innerException)
+        : Exception("The idempotency reservation encountered a concurrency conflict.", innerException);
 }

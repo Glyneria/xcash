@@ -330,6 +330,9 @@ namespace PhilippineWallet.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("IdempotencyRecordId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("OriginatingRequestId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -347,8 +350,11 @@ namespace PhilippineWallet.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OriginatingRequestId")
-                        .IsUnique();
+                    b.HasIndex("IdempotencyRecordId")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyRecordId] IS NOT NULL");
+
+                    b.HasIndex("OriginatingRequestId");
 
                     b.HasIndex("ReferenceNumber")
                         .IsUnique();
@@ -549,6 +555,9 @@ namespace PhilippineWallet.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("TransferQuoteId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<long>("AmountCentavos")
                         .HasColumnType("bigint");
 
@@ -592,6 +601,10 @@ namespace PhilippineWallet.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("SenderCustomerId");
+
+                    b.HasIndex("TransferQuoteId")
+                        .IsUnique()
+                        .HasFilter("[TransferQuoteId] IS NOT NULL");
 
                     b.ToTable("WalletTransactions", "wallet");
                 });
@@ -654,6 +667,14 @@ namespace PhilippineWallet.Infrastructure.Migrations
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PhilippineWallet.Domain.JournalEntry", b =>
+                {
+                    b.HasOne("PhilippineWallet.Domain.IdempotencyRecord", null)
+                        .WithMany()
+                        .HasForeignKey("IdempotencyRecordId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PhilippineWallet.Domain.JournalEntry", b =>

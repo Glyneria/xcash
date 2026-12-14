@@ -30,7 +30,6 @@ public sealed class TransferController(UserManager<IdentityUser> users, ITransfe
         return Ok(new ApiResult<object>(true, new
         {
             recipientId = recipient.RecipientId,
-            recipient.UserId,
             displayName = recipient.DisplayName,
             recipient.WalletId
         }, HttpContext.TraceIdentifier));
