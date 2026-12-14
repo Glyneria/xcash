@@ -39,13 +39,13 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
-    policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+    policy.WithOrigins("http://localhost:5173", "http://localhost:8080").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddScoped<ITransferService, TransferService>();
 builder.Services.AddSingleton(new Fido2(new Fido2Configuration
 {
     RPID = "localhost",
     RPName = "Xcash",
-    Origins = new HashSet<string> { "http://localhost:5173", "http://localhost:5000" },
+    Origins = new HashSet<string> { "http://localhost:5173", "http://localhost:5000", "http://localhost:8080" },
     Timeout = 60000
 }));
 
@@ -74,6 +74,17 @@ app.UseExceptionHandler(errorApp =>
 });
 
 app.UseCors("Frontend");
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1"))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.Pragma = "no-cache";
+        context.Response.Headers.Expires = "0";
+    }
+
+    await next();
+});
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.UseHttpsRedirection();
 app.UseAuthentication();

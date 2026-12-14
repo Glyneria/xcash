@@ -55,7 +55,11 @@ public sealed class WalletDbContext(DbContextOptions<WalletDbContext> options) :
             e.ToTable("JournalEntries", "wallet");
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.ReferenceNumber).IsUnique();
-            e.HasIndex(x => x.OriginatingRequestId).IsUnique();
+            e.HasIndex(x => x.OriginatingRequestId);
+            e.HasIndex(x => x.IdempotencyRecordId).IsUnique()
+                .HasFilter("[IdempotencyRecordId] IS NOT NULL");
+            e.HasOne<IdempotencyRecord>().WithMany().HasForeignKey(x => x.IdempotencyRecordId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<JournalLine>(e =>
         {
@@ -70,6 +74,8 @@ public sealed class WalletDbContext(DbContextOptions<WalletDbContext> options) :
             e.ToTable("WalletTransactions", "wallet");
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.ReferenceNumber).IsUnique();
+            e.HasIndex(x => x.TransferQuoteId).IsUnique()
+                .HasFilter("[TransferQuoteId] IS NOT NULL");
             e.HasIndex(x => x.SenderCustomerId);
             e.HasIndex(x => x.RecipientCustomerId);
         });

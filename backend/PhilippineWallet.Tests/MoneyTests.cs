@@ -24,4 +24,14 @@ public sealed class MoneyTests
     {
         Assert.IsFalse(Money.TryParse("10.001", out _));
     }
+
+    [TestMethod]
+    [DataRow("+10.00")]
+    [DataRow("10.+1")]
+    [DataRow("10. 1")]
+    [DataRow("1 0.00")]
+    public void RejectsSignsAndWhitespaceInsideAmount(string value)
+    {
+        Assert.IsFalse(Money.TryParse(value, out _));
+    }
 }

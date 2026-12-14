@@ -447,7 +447,7 @@ input {
 
 .quick-actions {
   display: grid;
-  grid-template-columns: repeat(5, minmax(90px, 1fr));
+  grid-template-columns: repeat(3, minmax(90px, 1fr));
   gap: 12px;
   margin: 20px 0;
 }
@@ -503,6 +503,23 @@ input {
 .panel-heading h2 {
   font-size: 18px;
   margin: 0;
+}
+
+.panel-heading-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.panel-link {
+  border: 0;
+  background: none;
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.full-transactions {
+  max-width: 100%;
 }
 
 .empty {
@@ -752,8 +769,7 @@ input {
     grid-template-columns: 1fr;
   }
   .quick-actions {
-    overflow-x: auto;
-    grid-template-columns: repeat(5, 84px);
+    grid-template-columns: repeat(3, minmax(84px, 1fr));
   }
   .wallet-card {
     min-height: 160px;
