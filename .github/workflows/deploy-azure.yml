@@ -1,0 +1,60 @@
+name: Build and deploy Xcash
+
+on:
+  push:
+    branches:
+      - azure-deploy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xcash-azure-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build React frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish ASP.NET API
+        run: dotnet publish backend/PhilippineWallet.Api/PhilippineWallet.Api.csproj --configuration Release --output "${{ runner.temp }}/publish"
+
+      - name: Package React files with the API
+        run: |
+          rm -rf "${{ runner.temp }}/publish/wwwroot"
+          mkdir -p "${{ runner.temp }}/publish/wwwroot"
+          cp -a frontend/dist/. "${{ runner.temp }}/publish/wwwroot/"
+          cd "${{ runner.temp }}/publish"
+          zip -qr "${{ runner.temp }}/xcash.zip" .
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: xcash
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ${{ runner.temp }}/xcash.zip

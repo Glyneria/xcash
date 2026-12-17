@@ -29,6 +29,29 @@ function Peso({ value }: { value: string }) {
   return <span>₱{value}</span>
 }
 
+function TransactionItem({ item }: { item: any }) {
+  const received = item.direction === 'Received'
+  const title = item.type || (received ? 'Received Money' : 'Send Money')
+  const counterpartyLabel = received ? 'From' : 'To'
+  const amount = (item.amountCentavos / 100).toFixed(2)
+
+  return <article className={`transaction ${received ? 'transaction-received' : 'transaction-sent'}`}>
+    <div className="transaction-icon" aria-hidden="true">{received ? '↙' : '↗'}</div>
+    <div className="transaction-details">
+      <strong>{title}</strong>
+      <small>{new Date(item.date).toLocaleString('en-PH')}</small>
+      <span className="transaction-counterparty">{counterpartyLabel}: {item.counterpartyName || 'Unknown user'}</span>
+      <small className="transaction-reference">Reference No. {item.referenceNumber || item.id}</small>
+    </div>
+    <div className="transaction-amount">
+      <strong className={received ? 'amount-incoming' : 'amount-outgoing'}>
+        {received ? '+' : '−'}<Peso value={amount} />
+      </strong>
+      <span>{item.status}</span>
+    </div>
+  </article>
+}
+
 function base64UrlEncode(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer)
   let binary = ''
@@ -309,7 +332,7 @@ function App() {
       </section>
       <section className="quick-actions"><button onClick={() => setPage('send')}><b>↗</b><span>Send</span></button><button><b>↓</b><span>Receive</span></button><button><b>＋</b><span>Cash in</span></button></section>
       <section className="panel transactions"><div className="panel-heading panel-heading-action"><h2>Recent transactions</h2><button className="panel-link" onClick={() => setPage('transactions')}>View all</button></div>
-        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.slice(0, 5).map((item) => <article className="transaction" key={item.id}><div className="transaction-icon">↗</div><div><strong>{item.type}</strong><small>{new Date(item.date).toLocaleString('en-PH')}</small></div><div className="transaction-amount"><strong><Peso value={(item.amountCentavos / 100).toFixed(2)} /></strong><span>{item.status}</span></div></article>)}
+        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.slice(0, 5).map((item) => <TransactionItem item={item} key={item.id} />)}
       </section>
       </>}
       {page === 'send' && <section className="panel send-panel"><div className="panel-heading"><h2>Send money</h2></div>
@@ -317,7 +340,7 @@ function App() {
         <form onSubmit={createQuote}><label>Recipient<input value={recipient} onChange={e => setRecipient(e.target.value)} placeholder="Mobile number or wallet ID" required /></label><label>Amount<input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" required /></label>{error && <div className="error" role="alert">{error}</div>}<button className="primary" disabled={busy}>Review transfer</button></form>}
       </section>}
       {page === 'transactions' && <section className="panel transactions full-transactions"><div className="panel-heading"><h2>Full transaction history</h2></div>
-        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.map((item) => <article className="transaction" key={item.id}><div className="transaction-icon">↗</div><div><strong>{item.type}</strong><small>{new Date(item.date).toLocaleString('en-PH')}</small></div><div className="transaction-amount"><strong><Peso value={(item.amountCentavos / 100).toFixed(2)} /></strong><span>{item.status}</span></div></article>)}
+        {transactions.length === 0 ? <div className="empty"><div>↗</div><p>No transactions yet</p><span>Your wallet activity will appear here.</span></div> : transactions.map((item) => <TransactionItem item={item} key={item.id} />)}
       </section>}
       {page === 'profile' && <section className="panel profile-panel">
         <div className="panel-heading"><h2>Profile and security</h2></div>
