@@ -552,11 +552,15 @@ input {
 
 .transaction {
   display: grid;
-  grid-template-columns: 42px 1fr auto;
-  align-items: center;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: start;
   gap: 10px;
   padding: 14px 4px;
   border-bottom: 1px solid #edf1f4;
+}
+
+.transaction-details {
+  min-width: 0;
 }
 
 .transaction-icon {
@@ -579,8 +583,35 @@ input {
   margin-top: 3px;
 }
 
+.transaction-counterparty {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.transaction-reference {
+  display: block;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
 .transaction-amount {
   text-align: right;
+  white-space: nowrap;
+}
+
+.transaction-amount strong {
+  display: block;
+}
+
+.transaction-amount .amount-incoming {
+  color: var(--green);
+}
+
+.transaction-amount .amount-outgoing {
+  color: var(--text);
 }
 
 .transaction-amount span {
@@ -803,7 +834,11 @@ input {
     grid-template-columns: 38px 1fr auto;
   }
   .transaction small {
-    max-width: 150px;
+    max-width: 190px;
+  }
+
+  .transaction-reference {
+    max-width: 190px;
   }
 }
 

@@ -2,6 +2,7 @@
 **/bin/
 **/obj/
 frontend/dist/
+artifacts/
 
 # Dependencies
 node_modules/

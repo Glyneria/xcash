@@ -39,12 +39,25 @@ public sealed class WalletController(UserManager<IdentityUser> users, WalletDbCo
         var user = await users.GetUserAsync(User);
         if (user is null) return Unauthorized();
         var items = await db.WalletTransactions
+            .AsNoTracking()
             .Where(x => x.SenderCustomerId == user.Id || x.RecipientCustomerId == user.Id)
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new
             {
-                x.Id, x.ReferenceNumber, x.Type, x.AmountCentavos, x.FeeCentavos, x.Status,
-                x.Description, date = x.CreatedAtUtc
+                x.Id,
+                x.ReferenceNumber,
+                type = x.SenderCustomerId == user.Id ? "Send Money" : "Received Money",
+                direction = x.SenderCustomerId == user.Id ? "Sent" : "Received",
+                counterpartyName = db.CustomerProfiles
+                    .Where(profile => profile.UserId ==
+                        (x.SenderCustomerId == user.Id ? x.RecipientCustomerId : x.SenderCustomerId))
+                    .Select(profile => profile.FullName)
+                    .FirstOrDefault() ?? (x.Type == "Cash In (Demo)" ? "Xcash Demo Funding" : "Unknown user"),
+                x.AmountCentavos,
+                x.FeeCentavos,
+                x.Status,
+                x.Description,
+                date = x.CreatedAtUtc
             }).ToListAsync();
         return Ok(new ApiResult<object>(true, items, HttpContext.TraceIdentifier));
     }
