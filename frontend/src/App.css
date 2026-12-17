@@ -235,6 +235,26 @@ input:focus-visible {
   margin: auto;
 }
 
+.demo-notice {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 22px;
+  padding: 12px 14px;
+  border: 1px solid #f1d28a;
+  border-left: 4px solid #d99900;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #4c3b12;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.demo-notice strong {
+  color: #362b12;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+
 .auth-card h2 {
   font-size: 32px;
   margin: 0 0 8px;

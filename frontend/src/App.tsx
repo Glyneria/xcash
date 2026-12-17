@@ -298,6 +298,10 @@ function App() {
   if (!authenticated) {
     return <main className="auth-page"><section className="brand-panel"><div className="brand-mark">X</div><h1>Xcash</h1><p>Simple money movement.<br/>Protected at every step.</p></section>
       <section className="auth-card"><div className="mobile-brand"><div className="brand-mark">X</div><strong>Xcash</strong></div>
+        <aside className="demo-notice" role="note" aria-label="Demo project notice">
+          <strong>Demo project only</strong>
+          <span>This educational portfolio app is not affiliated with GCash, any bank, or financial institution. Do not enter real banking details or real passwords.</span>
+        </aside>
         <h2>{mode === 'login' ? 'Welcome back' : 'Create your wallet'}</h2>
         <p className="subtitle">{mode === 'login' ? 'Sign in to continue' : 'Start with a few basic details'}</p>
         {mfaRequired ? <form onSubmit={verifyLoginMfa}>
