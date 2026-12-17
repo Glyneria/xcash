@@ -23,6 +23,7 @@ services:
       dockerfile: backend/PhilippineWallet.Api/Dockerfile
     environment:
       ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__SqlServer: "Server=db,1433;Database=PhilippineWallet;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=True"
     depends_on:
       db:
