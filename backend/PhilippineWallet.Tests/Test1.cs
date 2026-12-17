@@ -1,10 +1,9 @@
-﻿namespace PhilippineWallet.Tests;
+using Xunit;
 
-[TestClass]
+namespace PhilippineWallet.Tests;
+
 public sealed class Test1
 {
-    [TestMethod]
-    public void TestMethod1()
-    {
-    }
+    [Fact]
+    public void TestMethod1() { }
 }
