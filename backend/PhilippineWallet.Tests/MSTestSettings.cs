@@ -1,1 +1,3 @@
-﻿[assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]

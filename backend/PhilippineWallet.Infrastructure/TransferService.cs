@@ -122,9 +122,6 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
         var quote = await db.TransferQuotes.SingleOrDefaultAsync(x => x.Id == quoteId && x.CustomerId == customerId);
         if (quote is null || quote.ExpiresAtUtc <= DateTimeOffset.UtcNow)
             throw new TransferServiceException("INVALID_OR_EXPIRED_QUOTE", "Quote is invalid or expired");
-        if (await db.WalletTransactions.AnyAsync(x => x.TransferQuoteId == quote.Id))
-            throw new TransferServiceException("QUOTE_ALREADY_USED", "This transfer quote has already been used");
-
         // Always acquire the two wallet locks in the same order. Opposite-direction
         // transfers would otherwise lock sender first and deadlock each other.
         var lockOrder = new[] { customerId, quote.RecipientCustomerId }
@@ -138,6 +135,12 @@ public sealed class TransferService(WalletDbContext db) : ITransferService
             .SingleAsync();
         var senderWallet = firstWallet.CustomerId == customerId ? firstWallet : secondWallet;
         var recipientWallet = firstWallet.CustomerId == customerId ? secondWallet : firstWallet;
+
+        // Check quote reuse after taking the ordered wallet locks. Under SERIALIZABLE,
+        // checking first can hold quote-use range locks while waiting for wallet locks,
+        // which can form a lock-order cycle with concurrent transfers.
+        if (await db.WalletTransactions.AnyAsync(x => x.TransferQuoteId == quote.Id))
+            throw new TransferServiceException("QUOTE_ALREADY_USED", "This transfer quote has already been used");
 
         var senderAccount = await db.LedgerAccounts.SingleAsync(x => x.WalletId == senderWallet.Id);
         var recipientAccount = await db.LedgerAccounts.SingleAsync(x => x.WalletId == recipientWallet.Id);
