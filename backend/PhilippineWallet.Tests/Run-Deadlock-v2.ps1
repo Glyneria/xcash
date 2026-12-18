@@ -27,7 +27,7 @@ try {
         Write-Host "Running round $i of $Rounds"
         $log=Join-Path $dir "round-$i.log"
         $stderr=Join-Path $dir "round-$i.stderr.log"
-        $arguments='test PhilippineWallet.Tests.csproj --no-build -m:1 --filter "Category=SqlServer" --results-directory "' + $dir + '" --logger "trx;LogFileName=round-' + $i + '.trx" --logger "console;verbosity=detailed"'
+        $arguments='test PhilippineWallet.Tests.csproj --no-build -m:1 --filter "Database=SqlServer" --results-directory "' + $dir + '" --logger "trx;LogFileName=round-' + $i + '.trx" --logger "console;verbosity=detailed"'
         $proc=Start-Process -FilePath (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -RedirectStandardOutput $log -RedirectStandardError $stderr -NoNewWindow -PassThru -Wait
         if ($proc.ExitCode -ne 0) {$failed=$true}
         $trx=Join-Path $dir "round-$i.trx"
