@@ -13,13 +13,13 @@ using System.Data.Common;
 // Top-level Program is internal. WebApplicationFactory resolves the entry point by assembly.
 using ApiAssembly = PhilippineWallet.Api.Controllers.TransferController;
 
-namespace PhilippineWallet.Tests;
+namespace PhilippineWallet.Tests.Integration.SqlServer;
 
-internal sealed class SqlHost : WebApplicationFactory<ApiAssembly>
+internal sealed class SqlServerTestHost : WebApplicationFactory<ApiAssembly>
 {
     readonly string connection;
     public readonly Probe Events = new();
-    public SqlHost()
+    public SqlServerTestHost()
     {
         var input = Environment.GetEnvironmentVariable("XCASH_TEST_SQL")
             ?? throw new InvalidOperationException("Set XCASH_TEST_SQL to a disposable Docker SQL Server or LocalDB instance.");

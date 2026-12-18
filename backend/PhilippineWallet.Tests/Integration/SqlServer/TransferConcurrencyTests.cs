@@ -6,14 +6,15 @@ using PhilippineWallet.Contracts;
 using PhilippineWallet.Infrastructure;
 using Xunit.Abstractions;
 
-namespace PhilippineWallet.Tests;
+namespace PhilippineWallet.Tests.Integration.SqlServer;
 
-[Trait("Category","SqlServer")]
-public class TransferSqlTests(ITestOutputHelper output)
+[Trait("Category", "Integration")]
+[Trait("Database", "SqlServer")]
+public class TransferConcurrencyTests(ITestOutputHelper output)
 {
     const string Api = "/api/v1/";
     const string A = "09170000001", B = "09170000002";
-    static HttpClient Client(SqlHost host) => host.CreateClient(new WebApplicationFactoryClientOptions {
+    static HttpClient Client(SqlServerTestHost host) => host.CreateClient(new WebApplicationFactoryClientOptions {
         BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = true
     });
 
@@ -82,9 +83,9 @@ public class TransferSqlTests(ITestOutputHelper output)
     [InlineData("distinct",20)]
     [InlineData("opposite",20)]
     [InlineData("onequote",20)]
-    public async Task Transfer(string mode,int count)
+    public async Task ConcurrentRequests_PreserveLedgerAndBalances(string mode,int count)
     {
-        await using var host = new SqlHost();
+        await using var host = new SqlServerTestHost();
         using var a = Client(host);
         using var b = Client(host);
         await using var db = host.Inspect();

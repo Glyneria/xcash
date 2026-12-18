@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <XCASH_TEST_SQL>Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true</XCASH_TEST_SQL>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>

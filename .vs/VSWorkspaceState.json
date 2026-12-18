@@ -4,6 +4,5 @@
     "\\backend",
     "\\backend\\PhilippineWallet.Tests"
   ],
-  "SelectedNode": "\\backend\\PhilippineWallet.Tests\\TransferSqlTests.cs",
   "PreviewInSolutionExplorer": false
 }

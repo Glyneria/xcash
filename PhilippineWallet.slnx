@@ -5,7 +5,10 @@
     <Project Path="backend/PhilippineWallet.Contracts/PhilippineWallet.Contracts.csproj" />
     <Project Path="backend/PhilippineWallet.Domain/PhilippineWallet.Domain.csproj" />
     <Project Path="backend/PhilippineWallet.Infrastructure/PhilippineWallet.Infrastructure.csproj" />
-    <Project Path="backend/PhilippineWallet.Tests/PhilippineWallet.Tests.csproj" />
     <Project Path="backend/PhilippineWallet.Worker/PhilippineWallet.Worker.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/">
+    <Project Path="backend/PhilippineWallet.NUnitTests/PhilippineWallet.NUnitTests.csproj" />
+    <Project Path="backend/PhilippineWallet.Tests/PhilippineWallet.Tests.csproj" />
   </Folder>
 </Solution>

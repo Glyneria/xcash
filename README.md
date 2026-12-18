@@ -56,7 +56,7 @@ Results below distinguish current checks from the saved SQL Server concurrency r
 | --- | --- | --- |
 | ASP.NET API build (Dec 18, 2026) | Passed | `dotnet build ... --no-restore`; 0 warnings, 0 errors |
 | React production build (Dec 18, 2026) | Passed | `npm run build` (`tsc -b` and Vite build) |
-| Non-SQL automated tests (Dec 18, 2026) | Passed: 8/8 | Money parsing/validation plus the existing placeholder test |
+| Non-SQL automated tests (Dec 18, 2026; before test reorganization) | Passed: 8/8 | Historical run of the previous xUnit unit suite; the current NUnit suite was not rerun after reorganization |
 | SQL Server concurrency tests (Dec 17, 2026) | Passed: 4/4 | All scenarios reported zero observed SQL deadlocks; journals were balanced |
 
 SQL Server concurrency run details from `backend/PhilippineWallet.Tests/Results-20261217-193454-505/round-1.trx`:
@@ -73,7 +73,7 @@ The integration scenarios asserted nonnegative balances, one transfer per accept
 To rerun the SQL Server integration suite, start a disposable local SQL Server, set `XCASH_TEST_SQL` to its connection string, then run:
 
 ```powershell
-dotnet test backend/PhilippineWallet.Tests/PhilippineWallet.Tests.csproj --filter "Category=SqlServer"
+dotnet test backend/PhilippineWallet.Tests/PhilippineWallet.Tests.csproj --filter "Database=SqlServer"
 ```
 
 ## Build without Docker
@@ -83,6 +83,24 @@ dotnet build PhilippineWallet.slnx
 cd frontend
 npm ci
 npm run build
+```
+
+## Backend tests in Visual Studio
+
+The solution groups both test projects under **backend/tests**. Test Explorer shows the NUnit **MoneyParsingTests** unit suite separately from the xUnit **TransferConcurrencyTests** SQL Server integration suite. The old empty placeholder and duplicate money tests have been removed.
+
+For the integration suite, select the repository-level `xcash-tests.runsettings` as the solution-wide runsettings file in **Test → Configure Run Settings**. It supplies a local `(localdb)\MSSQLLocalDB` connection. The integration tests create a uniquely named database and remove it when complete. Without LocalDB, run the NUnit project by itself or set `XCASH_TEST_SQL` to a disposable local SQL Server before running the xUnit project.
+
+Run the unit suite with:
+
+```powershell
+dotnet test backend/PhilippineWallet.NUnitTests/PhilippineWallet.NUnitTests.csproj
+```
+
+Run only the SQL Server integration cases with:
+
+```powershell
+dotnet test backend/PhilippineWallet.Tests/PhilippineWallet.Tests.csproj --filter "Database=SqlServer"
 ```
 
 ## Security and scope
